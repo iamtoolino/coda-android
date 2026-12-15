@@ -71,3 +71,9 @@
 | BP-U-40 | Artwork reaches the car as a content address without a server address or credentials. |
 | BP-U-41 | The car display controls its own colours. Coda's accent isn't used there. |
 | BP-U-42 | Voice requests play from the phone when the server can't answer, and a failure is reported. |
+
+## Notification
+
+| ID | Rule |
+|---|---|
+| BP-U-60 | The media notification shows Coda's own icon in the status bar. |
