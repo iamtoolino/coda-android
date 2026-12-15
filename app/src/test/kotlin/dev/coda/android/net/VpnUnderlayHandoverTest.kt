@@ -17,7 +17,7 @@ import org.junit.Test
 /**
  * With a VPN as the default network, the network under it is handed over from Wi-Fi to mobile data
  * without a loss in between. That is a network change: the failure streak and the server backoff start again, as
- * NetworkMonitor's other network changes do (CodaApp: `reach.networkChanged(); gate.reset()`). A signal-strength
+ * NetworkMonitor's other network changes do (CodaApp's `onServerNetworkChanged`). A signal-strength
  * update of the same network changes nothing. Fake network ids stand in for android.net.Network.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

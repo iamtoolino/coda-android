@@ -231,7 +231,7 @@ fun PlayerLayer(
         val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // The measured dock slides away and the player starts at the measured mini row.
         var classicDockHeight by remember { mutableStateOf(80.dp + systemBottom) }
-        var classicMiniY by remember { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
+        var classicMiniY by remember(maxHeight) { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
         // Now Playing opens from and closes onto the measured mini row: a folded dock's tab chip pushes the row inward.
         // Fixed with the row's top once a transition starts (ADR-013); measured while open only after a resize.
         var classicMiniSpan by remember(maxWidth) { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }

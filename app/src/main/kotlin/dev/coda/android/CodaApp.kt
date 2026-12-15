@@ -290,7 +290,8 @@ class CodaApp : Application() {
                         dev.coda.android.cache.DownloadJobs.cancelIfIdle(this@CodaApp)
                     }
                 }
-                if (session != null) kotlinx.coroutines.withContext(Dispatchers.IO) {
+                // A session that ended while this waited gets nothing: its account's files may be going.
+                if (session != null && sessions.isCurrent(session.token)) kotlinx.coroutines.withContext(Dispatchers.IO) {
                     val key = session.accountKey
                     // Read once; a verified sign-in as another account can null the field meanwhile (keepOnlyInProcess).
                     val cache = keptCache?.takeIf { it.directory.name == key && !it.retired } ?: run {

@@ -87,38 +87,39 @@ class NetworkMonitor(
         usable -> Reachability.Network.USABLE
         else -> Reachability.Network.BLOCKED
     }
-    private fun update(switched: Boolean) {
+    /** True on another default network, or when one becomes usable again. */
+    private fun update(switched: Boolean): Boolean {
         val present = present()
         val was = online
         online = present && usable(caps)
         mutableNetwork.value = level(present, online)
-        if (online && (switched || !was)) onServerNetworkChanged()
+        val came = online && (switched || !was)
+        if (came) onServerNetworkChanged()
+        return came
     }
 
     // --- Events.
-    /** Each default network's `onAvailable` (the scrobble outbox tries now). */
+    /** A usable network came: another default one, one that became usable, or the one under a VPN (the scrobble outbox tries now). */
     val available = signal()
     /**
-     * [available], and each time the default network becomes VALIDATED: a network is often "available" before it
+     * [available], and each time the default network becomes VALIDATED: a network is often there before it
      * carries traffic (after airplane mode, behind a VPN); once it is validated, everything waiting tries again at once.
      */
     val recovered = signal()
     private val validation = Validation<Network>()
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
-        // The new network's capabilities follow at once; until then the readings keep the old one.
-        override fun onAvailable(network: Network) {
-            available.tryEmit(Unit)
-            recovered.tryEmit(Unit)
-        }
+        // No onAvailable: its capabilities follow at once, and the events must come after the readings they are about.
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             val switched = network != current
             current = network
             caps = capabilities
             restrictBackground = manager.restrictBackgroundStatus
-            update(switched)
+            val came = update(switched)
             changed()
-            if (validation.update(network, capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))) recovered.tryEmit(Unit)
+            val validated = validation.update(network, capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+            if (came) available.tryEmit(Unit)
+            if (came || validated) recovered.tryEmit(Unit)
         }
         override fun onLost(network: Network) {
             if (network != current) return
@@ -138,8 +139,9 @@ class NetworkMonitor(
     init {
         underlying.start {
             // Under a VPN default the underlay's handover is the real network change (the VPN itself stays).
-            update(switched(it, NetworkPresence.link(caps)?.vpn == true))
+            val came = update(switched(it, NetworkPresence.link(caps)?.vpn == true))
             if (it.link) changed()
+            if (came) { available.tryEmit(Unit); recovered.tryEmit(Unit) }
         }
         manager.registerDefaultNetworkCallback(callback, NetworkPresence.handler)
     }

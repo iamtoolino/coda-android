@@ -527,7 +527,7 @@ internal fun FreeSpaceSheet(pending: Pending, ahead: Int, onRefresh: (CachePlann
     ModalBottomSheet(onDismissRequest = { if (!deletingNow.value) onCancel() }, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), modifier = Modifier.testTag("freeSpaceSheet")) {
         // Takes Back before the sheet does, whose predictive Back would leave it shrunk.
-        androidx.activity.compose.BackHandler(enabled = pending.deleting) {}
+        BackHandler(enabled = pending.deleting) {}
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             // The explanation scrolls when it outgrows the sheet (large fonts, long names); the buttons stay
             // below it. At normal size it fits and wraps its content as before.
