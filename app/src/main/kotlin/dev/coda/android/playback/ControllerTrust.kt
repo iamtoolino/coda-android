@@ -9,11 +9,11 @@ import android.content.pm.PackageManager
  */
 object ControllerTrust {
     const val AUTO = "com.google.android.projection.gearhead"
-    private val platformHosts = setOf(
-        "com.google.android.projection.gearhead.emulator", // Desktop Head Unit
+    private val carHosts = setOf(
+        AUTO, "com.google.android.projection.gearhead.emulator", // Android Auto, Desktop Head Unit
         "com.android.car.media", "com.google.android.carassistant", // Automotive OS
-        "com.android.systemui", "android", // media controls and notification
     )
+    private val platformHosts = carHosts - AUTO + setOf("com.android.systemui", "android") // and media controls, notification
     /** Android Auto release certificate, SHA-256 (apksigner on the Play-installed Auto 18 APK on emulator-5556). */
     internal const val AUTO_CERT = "1ca8dcc0bed3cbd872d2cb791200c0292ca9975768a82d676b8b424fb65b5295"
     private val pinned = mapOf(AUTO to listOf(AUTO_CERT))
@@ -36,6 +36,9 @@ object ControllerTrust {
 
     fun accepts(uid: Int, ownUid: Int, mediaTrusted: Boolean, packageVerified: Boolean, approvedSigner: Boolean): Boolean =
         uid == ownUid || mediaTrusted || (packageVerified && approvedSigner)
+
+    /** A car host, not the phone's own media controls. */
+    fun isCarHost(packageName: String): Boolean = packageName in carHosts
 
     internal fun hex(value: String) = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }

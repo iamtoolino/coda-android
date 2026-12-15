@@ -36,10 +36,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * settled the question (a success clears the online probes, and offline it is itself the first of the two); online only
  * after a failure, on a network change ([SETTLE_MS] settle, unless an answer came after the change) and on [refresh].
  * Offline or unreachable: [SETTLE_MS] after a network change, then [BACK_STEPS_MS] (5, 10, 20, 40, 60 s, the cap), but
- * only while Coda is [attended] (visible or playing). With the screen off and playing ([quiet]) a probe also waits for the
+ * only while Coda is [attended] (visible, playing or browsed from a car). With the screen off and playing ([quiet]) a probe also waits for the
  * shared [ServerGate] backoff, and a failed one moves it (30 s doubling to 10 min instead of the 60 s cap), so it goes out
- * in the same round as the pending save and scrobbles; the screen coming on ends that wait. Idle (neither visible nor
- * playing) the back timer stops: no probe at all until Coda is attended again (then one at once, the schedule restarting),
+ * in the same round as the pending save and scrobbles; the screen coming on ends that wait. Idle (none of
+ * them) the back timer stops: no probe at all until Coda is attended again (then one at once, the schedule restarting),
  * a network change or a server answer. The way back never stops dead: offline with a usable network, while attended,
  * there is always a probe scheduled or running.
  *
@@ -60,7 +60,7 @@ class Reachability(
     /** the one "screen off and playing" policy. */
     private val quiet: StateFlow<Boolean> = MutableStateFlow(false),
     initial: Network = Network.USABLE,
-    /** Coda is visible (any activity started) or playing; idle, the back schedule's timer does not run. */
+    /** Coda is visible (any activity started), playing or browsed from a car; idle, the back schedule's timer does not run. */
     private val attended: StateFlow<Boolean> = MutableStateFlow(true),
     /** One diagnostics line per failure (no host); null in release builds. */
     private val log: ((String) -> Unit)? = null,
@@ -467,7 +467,7 @@ class Reachability(
         if (at == null || at > dueBy) return false
         if (net != Network.USABLE) { probeAt = null; refreshing = false; publish(); return false }
         if (timerProbe && link != Link.ONLINE && !attended.value) {
-            // Idle: the back schedule waits for Coda to be visible or playing again.
+            // Idle: the back schedule waits for Coda to be attended again.
             probeAt = null; timerProbe = false; deferred = true; publish(); return false
         }
         probeAt = null; timerProbe = false; probing = true; refreshing = false; enteredDuringProbe = false

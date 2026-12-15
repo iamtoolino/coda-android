@@ -92,9 +92,8 @@ object CarFallback {
     /** One server call didn't answer within its bound. */
     class NoAnswer : Exception("no answer within the bound")
 
-    /** Offline, automatic or chosen: the phone answers without asking the server. */
-    fun phoneFirst(state: Reachability.State) =
-        state.link == Reachability.Link.OFFLINE || state.link == Reachability.Link.OFFLINE_CHOSEN
+    /** Offline or the server unreachable: the phone answers without asking the server (BP-U-42). */
+    fun phoneFirst(state: Reachability.State) = !state.reachable
 
     /** The server didn't answer (a call past its bound, network error, 5xx, a proxy's answer): [Reachability.answered]'s own rule. */
     fun fallsBack(error: Throwable) = error is NoAnswer || Reachability.answered(error) == false
@@ -177,7 +176,7 @@ class CarIndex(private val newIndex: () -> LibraryIndex = { LibraryIndex() }) {
     @Synchronized fun reachabilityChanged(state: Reachability.State) { if (!state.reachable) current = null }
 
     /**
-     * The offline flag ([CarFallback.phoneFirst]) changed; its own reload follows. Offline: the phone answers from now on,
+     * Whether the phone answers first ([CarFallback.phoneFirst]) changed; its own reload follows. True: the phone answers from now on,
      * so the reload's phone answers are no switch. Back: the reload's first answer, live or phone, is no switch either.
      */
     @Synchronized fun offlineChanged(phoneFirst: Boolean) {

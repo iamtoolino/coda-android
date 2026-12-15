@@ -27,7 +27,7 @@
 |---|---|
 | BP-C-20 | One shared connection state drives the library, playback and storage. |
 | BP-C-21 | Short interruptions, such as a switch from Wi-Fi to mobile data, change nothing. |
-| BP-C-22 | With a network but no answer from the server, Coda offers to switch to offline. It doesn't switch without being asked. |
+| BP-C-22 | With a network but no answer from the server, Coda offers to switch to offline. It doesn't switch without being asked, except in the car and for voice requests (BP-U-42). |
 | BP-C-23 | Coda returns online after two successful answers, so it doesn't flicker. |
 | BP-C-24 | A Wi-Fi network without internet access counts as usable, because the server may be on it. A captive portal doesn't. |
 

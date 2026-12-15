@@ -121,19 +121,13 @@ class CarFallbackTest {
         assertEquals(3, server.calls)
     }
 
-    @Test fun offlineAutomaticOrChosenGoesStraightToThePhone() = runTest {
-        for (link in listOf(Reachability.Link.OFFLINE, Reachability.Link.OFFLINE_CHOSEN)) {
+    /** BP-U-42. */
+    @Test fun unreachableOrOfflineGoesStraightToThePhone() = runTest {
+        for (link in listOf(Reachability.Link.UNREACHABLE, Reachability.Link.OFFLINE, Reachability.Link.OFFLINE_CHOSEN)) {
             var liveAsked = false
             assertEquals("phone", CarFallback.serve(state(link), live = { liveAsked = true; "live" }, phone = { "phone" }))
             assertEquals(false, liveAsked)
         }
-    }
-
-    @Test fun unreachableStillAsksTheServerFirst() = runTest {
-        // The offer state is not offline yet: a server that answers again gives live lists on the next request.
-        assertEquals("live", CarFallback.serve(state(Reachability.Link.UNREACHABLE), live = { "live" }, phone = { "phone" }))
-        assertEquals("phone", CarFallback.serve(state(Reachability.Link.UNREACHABLE),
-            live = { throw SubsonicError.Network(IOException()) }, phone = { "phone" }))
     }
 
     @Test fun serveReportsWhichTreeAnswered() = runTest {
@@ -156,7 +150,7 @@ class CarFallbackTest {
         assertEquals(true, index.served(CarFallback.Source.LIVE))
     }
 
-    /** F2: Albums once live (filling the 60 s index), then the next request in the given situation. */
+    /** Albums once live (filling the 60 s index), then [change], then the next request while the server counts as online but fails. */
     private suspend fun kotlinx.coroutines.test.TestScope.albumsAgain(change: (CarIndex) -> Unit): Pair<String, Int> {
         val server = SlowServer(pageMs = 0)
         val index = CarIndex { LibraryIndex(nowMs = { currentTime }) }
@@ -168,12 +162,11 @@ class CarFallbackTest {
         val filled = server.calls
         change(index)
         server.failing = true
-        val unreachable = state(Reachability.Link.UNREACHABLE)
-        return serve(unreachable)() to server.calls - filled
+        return serve(online)() to server.calls - filled
     }
 
     @Test fun anUnreachableServerIsNotAnsweredFromTheAlbumIndex() = runTest {
-        // Well inside the 60 s TTL: the drop clears the index, so the server is asked, fails, and the phone answers.
+        // Well inside the 60 s TTL: the drop cleared the index, so the next live request asks the server; it fails and the phone answers.
         val (answer, calls) = albumsAgain { it.reachabilityChanged(state(Reachability.Link.UNREACHABLE)) }
         assertEquals("phone", answer)
         assertEquals(1, calls)

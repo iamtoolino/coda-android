@@ -90,6 +90,13 @@ open class AutoLibraryCallback(
         private const val RELOAD_COALESCE_MS = 500L
         /** How long a phone voice request waits for Media3 to install its resolved queue before it gives up. */
         private const val INSTALL_WAIT_MS = 1_000L
+        /** A car opening the root asks for a fresh server verdict when the last one is older than this. */
+        private const val CAR_REFRESH_MS = 30_000L
+    }
+
+    /** A request from a car host keeps [CodaApp.carBrowsing] on for its window. */
+    private fun carRequest(controller: MediaSession.ControllerInfo) {
+        if (controller.uid != android.os.Process.myUid() && ControllerTrust.isCarHost(controller.packageName)) app.carBrowsing.request()
     }
 
     /** Only trusted controllers may connect; each gets a read grant on the (non-exported) artwork provider. */
@@ -100,6 +107,7 @@ open class AutoLibraryCallback(
             app.grantUriPermission(controller.packageName, ArtworkContentProvider.BASE_URI,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
         }
+        carRequest(controller)
         // Authenticated above, so full session, library and player commands. (super.onConnect returns Media3's
         // "not implemented" sentinel, which subclasses could not extend and which gives non-Media3-trusted hosts read access only.)
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
@@ -117,6 +125,12 @@ open class AutoLibraryCallback(
         // A scope that is already cancelled never runs the body: the future must still complete.
         job.invokeOnCompletion { if (!result.isDone) result.cancel(false) }
         return result
+    }
+
+    /** [future] for a library request from [browser], counted as car browsing. */
+    private fun <T> carFuture(browser: MediaSession.ControllerInfo, block: suspend () -> T): ListenableFuture<T> {
+        carRequest(browser)
+        return future(block)
     }
 
     private suspend fun connected(): Session? {
@@ -158,7 +172,7 @@ open class AutoLibraryCallback(
     private val sourceSwitched = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /**
-     * The car's lists change without a sign-in change: the source switches (reachability's offline flag, or the tree
+     * The car's lists change without a sign-in change: the source switches (the server becomes unreachable or answers again, or the tree
      * that answered the last request; at most once per [CarReloads.SWITCH_GAP_MS], so a flaky link or the reload's own
      * mixed answers don't keep reloading), "Complete albums only" changes, or a catalogue run changed the phone's lists
      * while the car is served from the phone (also when only the on-phone tracks changed an album's place in them,
@@ -214,7 +228,7 @@ open class AutoLibraryCallback(
     }
 
     /**
-     * One car request on the live tree while the server answers ([CarFallback]: each call within its bound, not offline),
+     * One car request on the live tree while the server answers ([CarFallback]: each call within its bound; not while it is unreachable),
      * else on the phone's offline catalogue (the phone's offline views' rules: only what's on the phone). Per request,
      * so the next request after the server answers again is live.
      */
@@ -244,6 +258,9 @@ open class AutoLibraryCallback(
 
     override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> {
         readLimitHint(params)
+        carRequest(browser)
+        // Never awaited: the legacy bridge blocks Main on this future.
+        app.scope.launch { app.reachability.refresh(CAR_REFRESH_MS) }
         return getRoot()
     }
 
@@ -255,6 +272,7 @@ open class AutoLibraryCallback(
 
     override fun onSubscribe(session: MediaLibrarySession, browser: MediaSession.ControllerInfo,
         parentId: String, params: LibraryParams?): ListenableFuture<LibraryResult<Void>> {
+        carRequest(browser)
         subscriptions.remove(browser to parentId)?.cancel()
         subscriptions[browser to parentId] = scope.launch {
             // The subscribe itself loads the children; afterwards reload on restoration/sign-in and invalidate
@@ -287,19 +305,19 @@ open class AutoLibraryCallback(
     }
 
     override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String) =
-        future { libraryCall { tree, _ ->
+        carFuture(browser) { libraryCall { tree, _ ->
             tree.item(mediaId)?.let { LibraryResult.ofItem(AutoMediaItems.browse(it), null) }
                 ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
         } }
 
     override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String,
         page: Int, pageSize: Int, params: LibraryParams?) =
-        future { libraryCall { tree, _ ->
+        carFuture(browser) { libraryCall { tree, _ ->
             tree.children(parentId, page, pageSize)?.let { items(it, params) } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
         } }
 
     override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?) =
-        future { libraryCall { tree, active ->
+        carFuture(browser) { libraryCall { tree, active ->
             val count = tree.search(query, 0, SEARCH_COUNT_LIMIT).size
             if (!app.sessions.isCurrent(active.token)) throw SessionEnded()
             session.notifySearchResultChanged(browser, query, count, params)
@@ -308,11 +326,12 @@ open class AutoLibraryCallback(
 
     override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String,
         page: Int, pageSize: Int, params: LibraryParams?) =
-        future { libraryCall { tree, _ -> items(tree.search(query, page, pageSize), params) } }
+        carFuture(browser) { libraryCall { tree, _ -> items(tree.search(query, page, pageSize), params) } }
 
     /** Browse items become queues: a track plays its container from that track, an album or playlist from the top. */
     override fun onSetMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo,
         mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        carRequest(controller)
         val id = mediaItems.singleOrNull()?.mediaId
         // Voice ("play X on Coda"): Media3 passes playFromSearch as one item with an empty id and the query. The first
         // album or track match plays from its container; no match is refused (nothing changes). "play music on

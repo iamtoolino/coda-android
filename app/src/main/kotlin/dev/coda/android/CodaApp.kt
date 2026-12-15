@@ -67,6 +67,8 @@ class CodaApp : Application() {
      */
     val trackCache: dev.coda.core.cache.TrackCache?
         get() = keptCache?.takeIf { ::sessions.isInitialized && !it.retired && it.directory.name == accountKeyOf(sessions.state.value) }
+    /** A car is browsing Coda (Android Auto's requests report here). */
+    val carBrowsing by lazy { dev.coda.core.connectivity.CarBrowsing(scope, { android.os.SystemClock.elapsedRealtime() }) }
     @Volatile private var keptCache: dev.coda.core.cache.TrackCache? = null
     /** Guards replacing [keptCache]: the session collector and a verified sign-in both do it on IO. */
     private val cacheSwap = Any()
@@ -230,8 +232,8 @@ class CodaApp : Application() {
         reachability = dev.coda.core.connectivity.Reachability(scope, { android.os.SystemClock.elapsedRealtime() }, probe = {
             (sessions.state.value as? dev.coda.android.session.SessionState.Connected)?.session?.client?.let { it.ping(); true }
         }, quiet = quietPlayback.quiet, initial = network.network.value,
-            // The back schedule runs only while Coda is visible or playing.
-            attended = combine(transferGate.visible, playbackActive) { shown, playing -> shown || playing }
+            // The back schedule runs only while Coda is visible, playing or browsed from a car (BP-U-42).
+            attended = combine(transferGate.visible, playbackActive, carBrowsing.browsing) { shown, playing, car -> shown || playing || car }
                 .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, transferGate.visible.value || playbackActive.value),
             // Debug and "-pre" builds log each failure (counted or why not); release passes nothing.
             log = if (dev.coda.android.diag.BatteryLog.ENABLED) { line ->
