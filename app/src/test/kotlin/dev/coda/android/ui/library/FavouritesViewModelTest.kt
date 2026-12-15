@@ -1,6 +1,7 @@
 package dev.coda.android.ui.library
 
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import dev.coda.core.library.SnapshotStore
 import dev.coda.core.subsonic.Album
 import dev.coda.core.subsonic.SubsonicError
@@ -46,7 +47,9 @@ class FavouritesViewModelTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val model = FavouritesViewModel({ signedIn }, { unauthorized++ }, server::fetch, server::write, store, recovered) { now }
         val owner = ViewModelStore().apply { put("favourites", model) }
-        try { block(model) } finally { owner.clear(); Dispatchers.resetMain() }
+        // A save still running on the IO dispatcher comes back to Main: wait for it before Main goes away.
+        val work = model.viewModelScope.coroutineContext.job
+        try { block(model) } finally { owner.clear(); withContext(NonCancellable) { work.join() }; Dispatchers.resetMain() }
     }
     /** The saved copy is read and written on the IO dispatcher: wait for real threads, then for the test's. */
     private suspend fun TestScope.settle(done: suspend () -> Boolean) {
