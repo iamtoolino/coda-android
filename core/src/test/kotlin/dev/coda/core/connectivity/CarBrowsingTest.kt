@@ -58,6 +58,40 @@ class CarBrowsingTest {
         assertFalse(CarFallback.phoneFirst(r.state.value))
     }
 
+    /** Every car request meanwhile goes to the phone at once; after a pause without probes the server is asked again. */
+    @Test fun anUnreachableVerdictHoldsWhileProbedAndAgesAfterwards() = runTest {
+        val server = Server().apply { up = false }
+        val car = car()
+        val r = machine(server, car)
+        runCurrent()
+        assertFalse("online", r.surelyDown())
+        car.request()
+        at(20_000)
+        r.failed()
+        at(20_000 + Reachability.CONFIRM_MS)
+        for (s in 30L..300L) { at(s * 1_000); assertTrue("probed, at $s s", r.surelyDown()) }
+        // The window is over: no more probes, the verdict gets old.
+        at(CarBrowsing.WINDOW_MS + 2 * Reachability.RECENT_MS)
+        assertEquals(Link.UNREACHABLE, r.state.value.link)
+        assertFalse(r.surelyDown())
+        // A request asked in vain: the next ones don't wait for the server.
+        r.failed()
+        assertTrue(r.surelyDown())
+        // An answer, before the state is back online.
+        r.succeeded()
+        assertEquals(Link.UNREACHABLE, r.state.value.link)
+        assertFalse(r.surelyDown())
+    }
+
+    @Test fun offlineIsSurelyDownWithoutAFailure() = runTest {
+        val r = machine(Server(), car())
+        runCurrent()
+        r.network(Reachability.Network.NONE)
+        at(Reachability.OFFLINE_AFTER_MS + 1_000)
+        assertEquals(Link.OFFLINE, r.state.value.link)
+        assertTrue(r.surelyDown())
+    }
+
     @Test fun withoutACarAnIdleCodaCountsNothing() = runTest {
         val server = Server().apply { up = false }
         val r = machine(server, car())

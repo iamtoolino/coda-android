@@ -92,7 +92,7 @@ object CarFallback {
     /** One server call didn't answer within its bound. */
     class NoAnswer : Exception("no answer within the bound")
 
-    /** Offline or the server unreachable: the phone answers without asking the server (BP-U-42). */
+    /** Offline or the server unreachable: the car's lists are the phone's (BP-U-42). */
     fun phoneFirst(state: Reachability.State) = !state.reachable
 
     /** The server didn't answer (a call past its bound, network error, 5xx, a proxy's answer): [Reachability.answered]'s own rule. */
@@ -117,12 +117,12 @@ object CarFallback {
     }
 
     /**
-     * [live] (on a [bounded] source) while the server answers, else [phone]. The server's own answers (wrong login,
+     * [live] (on a [bounded] source) while the server answers, else [phone]; at once when [surelyDown] ([Reachability.surelyDown]). The server's own answers (wrong login,
      * not found) and cancellation (session ended) pass through unchanged.
      */
-    suspend fun <T> serve(state: Reachability.State, live: suspend () -> T, phone: suspend () -> T,
+    suspend fun <T> serve(surelyDown: Boolean, live: suspend () -> T, phone: suspend () -> T,
                           onSource: (Source) -> Unit = {}): T {
-        if (phoneFirst(state)) return phone().also { onSource(Source.PHONE) }
+        if (surelyDown) return phone().also { onSource(Source.PHONE) }
         val answer = try {
             Answer(live())
         } catch (e: CancellationException) {
@@ -179,7 +179,7 @@ class CarIndex(private val newIndex: () -> LibraryIndex = { LibraryIndex() }) {
      * Whether the phone answers first ([CarFallback.phoneFirst]) changed; its own reload follows. True: the phone answers from now on,
      * so the reload's phone answers are no switch. Back: the reload's first answer, live or phone, is no switch either.
      */
-    @Synchronized fun offlineChanged(phoneFirst: Boolean) {
+    @Synchronized fun phoneFirstChanged(phoneFirst: Boolean) {
         source = if (phoneFirst) CarFallback.Source.PHONE else null
         if (phoneFirst) current = null
     }

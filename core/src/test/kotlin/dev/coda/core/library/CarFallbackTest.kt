@@ -20,32 +20,31 @@ import java.io.IOException
 /** A car browse request is served live while the server answers, else from the phone. */
 class CarFallbackTest {
     private fun state(link: Reachability.Link) = Reachability.State(link, known = true)
-    private val online = state(Reachability.Link.ONLINE)
 
     @Test fun theServerAnswersTheListIsLive() = runTest {
         var phoneAsked = false
-        assertEquals("live", CarFallback.serve(online, live = { "live" }, phone = { phoneAsked = true; "phone" }))
+        assertEquals("live", CarFallback.serve(false, live = { "live" }, phone = { phoneAsked = true; "phone" }))
         assertEquals(false, phoneAsked)
     }
 
     @Test fun aLiveNullAnswerStaysLive() = runTest {
         // A tree id without children (null) is the server's answer, not a failure.
-        assertEquals(null, CarFallback.serve<String?>(online, live = { null }, phone = { "phone" }))
+        assertEquals(null, CarFallback.serve<String?>(false, live = { null }, phone = { "phone" }))
     }
 
     @Test fun theServerDoesNotAnswerTheListComesFromThePhone() = runTest {
         for (error in listOf(SubsonicError.Network(IOException()), SubsonicError.Http(503), SubsonicError.Decoding(),
                 SubsonicError.Http(403), IOException()))
-            assertEquals(error.javaClass.simpleName, "phone", CarFallback.serve(online, live = { throw error }, phone = { "phone" }))
+            assertEquals(error.javaClass.simpleName, "phone", CarFallback.serve(false, live = { throw error }, phone = { "phone" }))
     }
 
     @Test fun anAnswerThatIsNotAFailureOfTheServerIsKept() = runTest {
         // Wrong login and an item the server doesn't have are the server's answers: the car sees them as today.
         assertThrows(SubsonicError.Unauthorized::class.java) {
-            kotlinx.coroutines.runBlocking { CarFallback.serve(online, live = { throw SubsonicError.Unauthorized(401) }, phone = { "phone" }) }
+            kotlinx.coroutines.runBlocking { CarFallback.serve(false, live = { throw SubsonicError.Unauthorized(401) }, phone = { "phone" }) }
         }
         assertThrows(SubsonicError.NotFound::class.java) {
-            kotlinx.coroutines.runBlocking { CarFallback.serve(online, live = { throw SubsonicError.NotFound() }, phone = { "phone" }) }
+            kotlinx.coroutines.runBlocking { CarFallback.serve(false, live = { throw SubsonicError.NotFound() }, phone = { "phone" }) }
         }
     }
 
@@ -83,7 +82,7 @@ class CarFallbackTest {
             }
             return dev.coda.core.sync.StartQueueResolver(sources).resolve(dev.coda.core.sync.StartQueueResolver.Reason.VOICE)
         }
-        val choice = CarFallback.serve(online, live = { chain(false) }, phone = { chain(true) }) as dev.coda.core.sync.StartQueueResolver.Choice.Albums
+        val choice = CarFallback.serve(false, live = { chain(false) }, phone = { chain(true) }) as dev.coda.core.sync.StartQueueResolver.Choice.Albums
         assertEquals(listOf("phone-NEWEST"), choice.albums.map { it.id })
         assertEquals("one bound, then the phone", CarFallback.LIVE_TIMEOUT_MS, currentTime)
         assertEquals("only the first call reached the server", listOf("queue"), asked)
@@ -102,7 +101,7 @@ class CarFallbackTest {
     @Test fun aServerThatHangsFallsBackWithinTheBound() = runTest {
         val server = SlowServer(pageMs = null)
         val tree = LibraryTree(CarFallback.bounded(server))
-        assertEquals("phone", CarFallback.serve(online, live = { tree.children("albums", 0, 50); "live" }, phone = { "phone" }))
+        assertEquals("phone", CarFallback.serve(false, live = { tree.children("albums", 0, 50); "live" }, phone = { "phone" }))
         assertEquals(CarFallback.LIVE_TIMEOUT_MS, currentTime)
         // Never longer than today's single call (the client's 30 s call timeout).
         assertTrue(CarFallback.LIVE_TIMEOUT_MS < 30_000)
@@ -112,32 +111,34 @@ class CarFallbackTest {
         // The bound is per call. Three 4 s pages (12 s in all) stay live and the index is kept.
         val server = SlowServer(pageMs = 4_000)
         val tree = LibraryTree(CarFallback.bounded(server), index = LibraryIndex(nowMs = { currentTime }))
-        val first = CarFallback.serve(online, live = { tree.children("albums", 0, 50) }, phone = { null })
+        val first = CarFallback.serve(false, live = { tree.children("albums", 0, 50) }, phone = { null })
         assertTrue(first!!.isNotEmpty())
         assertEquals(3, server.calls)
         assertEquals(12_000L, currentTime)
         // The next Albums request comes from the index, without asking the server again.
-        assertEquals(first, CarFallback.serve(online, live = { tree.children("albums", 0, 50) }, phone = { null }))
+        assertEquals(first, CarFallback.serve(false, live = { tree.children("albums", 0, 50) }, phone = { null }))
         assertEquals(3, server.calls)
     }
 
     /** BP-U-42. */
-    @Test fun unreachableOrOfflineGoesStraightToThePhone() = runTest {
-        for (link in listOf(Reachability.Link.UNREACHABLE, Reachability.Link.OFFLINE, Reachability.Link.OFFLINE_CHOSEN)) {
-            var liveAsked = false
-            assertEquals("phone", CarFallback.serve(state(link), live = { liveAsked = true; "live" }, phone = { "phone" }))
-            assertEquals(false, liveAsked)
-        }
+    @Test fun aServerThatIsSurelyDownIsNotAsked() = runTest {
+        var liveAsked = false
+        assertEquals("phone", CarFallback.serve(true, live = { liveAsked = true; "live" }, phone = { "phone" }))
+        assertEquals(false, liveAsked)
+    }
+
+    @Test fun theListsAreThePhonesUnlessOnline() {
+        for (link in Reachability.Link.entries) assertEquals(link.name, link != Reachability.Link.ONLINE, CarFallback.phoneFirst(state(link)))
     }
 
     @Test fun serveReportsWhichTreeAnswered() = runTest {
         val sources = mutableListOf<CarFallback.Source>()
-        CarFallback.serve(online, live = { "live" }, phone = { "phone" }, onSource = sources::add)
-        CarFallback.serve(online, live = { throw SubsonicError.Http(503) }, phone = { "phone" }, onSource = sources::add)
-        CarFallback.serve(state(Reachability.Link.OFFLINE), live = { "live" }, phone = { "phone" }, onSource = sources::add)
+        CarFallback.serve(false, live = { "live" }, phone = { "phone" }, onSource = sources::add)
+        CarFallback.serve(false, live = { throw SubsonicError.Http(503) }, phone = { "phone" }, onSource = sources::add)
+        CarFallback.serve(true, live = { "live" }, phone = { "phone" }, onSource = sources::add)
         assertEquals(listOf(CarFallback.Source.LIVE, CarFallback.Source.PHONE, CarFallback.Source.PHONE), sources)
         // The server's own answer (not found) reports nothing: no tree answered.
-        runCatching { CarFallback.serve(online, live = { throw SubsonicError.NotFound() }, phone = { "phone" }, onSource = sources::add) }
+        runCatching { CarFallback.serve(false, live = { throw SubsonicError.NotFound() }, phone = { "phone" }, onSource = sources::add) }
         assertEquals(3, sources.size)
     }
 
@@ -154,15 +155,15 @@ class CarFallbackTest {
     private suspend fun kotlinx.coroutines.test.TestScope.albumsAgain(change: (CarIndex) -> Unit): Pair<String, Int> {
         val server = SlowServer(pageMs = 0)
         val index = CarIndex { LibraryIndex(nowMs = { currentTime }) }
-        fun serve(state: Reachability.State) = suspend {
-            CarFallback.serve(state, live = { LibraryTree(CarFallback.bounded(server), index = index.forSession("s")).children("albums", 0, 50); "live" },
+        val serve = suspend {
+            CarFallback.serve(false, live = { LibraryTree(CarFallback.bounded(server), index = index.forSession("s")).children("albums", 0, 50); "live" },
                 phone = { "phone" }, onSource = { index.served(it) })
         }
-        assertEquals("live", serve(online)())
+        assertEquals("live", serve())
         val filled = server.calls
         change(index)
         server.failing = true
-        return serve(online)() to server.calls - filled
+        return serve() to server.calls - filled
     }
 
     @Test fun anUnreachableServerIsNotAnsweredFromTheAlbumIndex() = runTest {
@@ -200,12 +201,12 @@ class CarFallbackTest {
         val index = CarIndex()
         index.served(CarFallback.Source.LIVE)
         val before = index.forSession("s")
-        index.offlineChanged(phoneFirst = true)
+        index.phoneFirstChanged(phoneFirst = true)
         assertTrue(before !== index.forSession("s"))
         assertTrue(index.onPhone)
         assertEquals(false, index.served(CarFallback.Source.PHONE))
         // Back: the reload's first answer, whichever tree, is no switch; the next real flip is.
-        index.offlineChanged(phoneFirst = false)
+        index.phoneFirstChanged(phoneFirst = false)
         assertEquals(false, index.served(CarFallback.Source.LIVE))
         assertEquals(true, index.served(CarFallback.Source.PHONE))
     }

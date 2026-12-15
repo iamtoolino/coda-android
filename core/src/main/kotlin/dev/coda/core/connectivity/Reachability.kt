@@ -96,6 +96,8 @@ class Reachability(
     /** Offline: the first success of a run with no failure since. */
     private var streakAt: Long? = null
     private var unreachableSince = 0L
+    /** The last failure while not online (the one that led there included); none since an answer. */
+    private var downAt: Long? = null
     private var backStep = 0
     private var probeAt: Long? = null
     /** [probeAt] is the back schedule's timer (deferred while idle), not a probe a network change, answer or caller asked for. */
@@ -179,7 +181,7 @@ class Reachability(
         epoch++
         holdTimer?.cancel()
         link = Link.ONLINE; known = false
-        lastSuccessAt = null; lastProbeAt = null; changeAt = Long.MIN_VALUE
+        lastSuccessAt = null; lastProbeAt = null; downAt = null; changeAt = Long.MIN_VALUE
         failureAt = null; streakAt = null; backStep = 0
         probeAt = null; timerProbe = false; deferred = false
         probing = false; refreshing = false; enteredDuringProbe = false
@@ -256,6 +258,15 @@ class Reachability(
     /** [failed] for a request started in epoch [issued]; dropped when it belongs to a session before [reset]. */
     fun failed(issued: Int) = synchronized(lock) { if (issued == epoch) failed() }
 
+    /**
+     * Whether a car or voice request can do without asking the server (BP-U-42): offline, or unreachable with a failure
+     * that recent. An older verdict (nobody used Coda since, so nothing was probed) may be out of date.
+     */
+    fun surelyDown(): Boolean = synchronized(lock) {
+        if (link != Link.UNREACHABLE || net != Network.USABLE) link != Link.ONLINE
+        else downAt.let { it != null && nowMs() - it < RECENT_MS }
+    }
+
     /** The user took the offer. */
     fun chooseOffline() = synchronized(lock) {
         if (link != Link.UNREACHABLE) return
@@ -268,7 +279,7 @@ class Reachability(
 
     /**
      * A fresh verdict for a caller that must not act on a stale one (cache expiry before expiry: [maxAgeMs] 5 min;
-     * the sign-out dialog: 0, a probe now). Online with an answer or a probe younger than [maxAgeMs]: nothing is sent.
+     * the sign-out dialog: 0, a probe now; a car opening Coda: 30 s). Online with an answer or a probe younger than [maxAgeMs]: nothing is sent.
      * Offline the back schedule is already running; only [maxAgeMs] 0 adds a probe. Waits for the verdict, at most
      * [REFRESH_WAIT_MS]; on timeout it returns and [state] is whatever it is then.
      */
@@ -324,7 +335,7 @@ class Reachability(
             }
             else -> {
                 // The failure also invalidates a confirmed streak waiting for the hold's end.
-                streakAt = null; holdTimer?.cancel()
+                streakAt = null; holdTimer?.cancel(); downAt = now
                 if (probe && enteredDuringProbe) enteredDuringProbe = false
                 else if (probe) scheduleBack(now)
                 // A request failing during the offer's hold (no probe pending then): the back schedule goes on.
@@ -348,7 +359,7 @@ class Reachability(
         failureAt = null; streakAt = null
         holdTimer?.cancel()
         if (to == Link.UNREACHABLE) {
-            unreachableSince = now
+            unreachableSince = now; downAt = now
             enteredDuringProbe = probing
             // Entered by the probe's own failure: that probe already counts, the schedule starts here.
             probeAt = null; backStep = 0
@@ -448,7 +459,7 @@ class Reachability(
 
     /** Online a success ends the failure run and the probes it wanted; offline it is the first of two, or the second. */
     private fun succeededLocked(now: Long) {
-        known = true
+        known = true; downAt = null
         when (link) {
             Link.ONLINE -> { failureAt = null; probeAt = null; refreshing = false }
             else -> {
@@ -492,6 +503,8 @@ class Reachability(
         /** After coming back to the front or out of a block, failures don't count this long. */
         const val GRACE_MS = 5_000L
         val BACK_STEPS_MS = longArrayOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L)
+        /** [surelyDown]: longer than the longest gap between two failed probes of the back schedule. */
+        const val RECENT_MS = 75_000L
         /**
          * [refresh] waits at most 15 s (as before OF-2), not for the offer's confirming ping: the sign-out dialog
          * and cache expiry then go on with the state as it is (online with an unconfirmed failure stays online).

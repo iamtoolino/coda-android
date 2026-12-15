@@ -231,7 +231,11 @@ class CodaApp : Application() {
         dev.coda.android.net.ConnectionActivity.onActivity = idleConnections::activity
         reachability = dev.coda.core.connectivity.Reachability(scope, { android.os.SystemClock.elapsedRealtime() }, probe = {
             (sessions.state.value as? dev.coda.android.session.SessionState.Connected)?.session?.client?.let { it.ping(); true }
-        }, quiet = quietPlayback.quiet, initial = network.network.value,
+        },
+            // While a car browses, the way back doesn't wait for the slow "screen off and playing" rounds (BP-U-42).
+            quiet = combine(quietPlayback.quiet, carBrowsing.browsing) { quiet, car -> quiet && !car }
+                .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, quietPlayback.quiet.value && !carBrowsing.browsing.value),
+            initial = network.network.value,
             // The back schedule runs only while Coda is visible, playing or browsed from a car (BP-U-42).
             attended = combine(transferGate.visible, playbackActive, carBrowsing.browsing) { shown, playing, car -> shown || playing || car }
                 .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, transferGate.visible.value || playbackActive.value),

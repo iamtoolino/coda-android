@@ -70,7 +70,7 @@
 |---|---|
 | BP-U-40 | Artwork reaches the car as a content address without a server address or credentials. |
 | BP-U-41 | The car display controls its own colours. Coda's accent isn't used there. |
-| BP-U-42 | While the server is unreachable, the car's lists and voice requests use the music on the phone at once, without asking the server. They return to the server once it answers again. A failed voice request is reported. |
+| BP-U-42 | While the server is unreachable, the car's lists and voice requests use the music on the phone at once, without asking the server. While the car is in use, they return to the server within about a minute of it answering again; after a longer pause the first request asks the server itself. A failed voice request is reported. |
 
 ## Notification
 

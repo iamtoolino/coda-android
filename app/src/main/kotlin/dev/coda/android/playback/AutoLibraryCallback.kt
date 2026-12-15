@@ -95,9 +95,10 @@ open class AutoLibraryCallback(
     }
 
     /** A request from a car host keeps [CodaApp.carBrowsing] on for its window. */
-    private fun carRequest(controller: MediaSession.ControllerInfo) {
-        if (controller.uid != android.os.Process.myUid() && ControllerTrust.isCarHost(controller.packageName)) app.carBrowsing.request()
-    }
+    private fun carRequest(controller: MediaSession.ControllerInfo) { if (isCar(controller)) app.carBrowsing.request() }
+
+    private fun isCar(controller: MediaSession.ControllerInfo) =
+        controller.uid != android.os.Process.myUid() && ControllerTrust.isCarHost(controller.packageName)
 
     /** Only trusted controllers may connect; each gets a read grant on the (non-exported) artwork provider. */
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
@@ -181,7 +182,7 @@ open class AutoLibraryCallback(
     private fun treeChanged(): Flow<Unit> {
         val switches = merge(sourceSwitched,
             app.reachability.state.map(CarFallback::phoneFirst).distinctUntilChanged().drop(1)
-                .onEach(index::offlineChanged).map { })
+                .onEach(index::phoneFirstChanged).map { })
         var kept = keptKeys()
         var lists: Map<String, Boolean>? = null
         val catalogue = app.catalogueRuns.drop(1).onStart { lists = phoneLists() }.filter {
@@ -229,14 +230,21 @@ open class AutoLibraryCallback(
 
     /**
      * One car request on the live tree while the server answers ([CarFallback]: each call within its bound; not while it is unreachable),
-     * else on the phone's offline catalogue (the phone's offline views' rules: only what's on the phone). Per request,
-     * so the next request after the server answers again is live.
+     * else on the phone's offline catalogue (the phone's offline views' rules: only what's on the phone). Live again once
+     * the shared state is, or when a request finds the server back after a pause.
      */
     private suspend fun <T> served(session: Session, completeOnly: Boolean = false, block: suspend (LibraryTree) -> T): T =
-        CarFallback.serve(app.reachability.state.value,
-            live = { app.sessions.request(session) { block(tree(session, bounded = true)) } },
-            phone = { app.sessions.request(session) { block(phoneTree(session, completeOnly)) } },
-            onSource = { if (index.served(it)) sourceSwitched.tryEmit(Unit) })
+        serve(live = { app.sessions.request(session) { block(tree(session, bounded = true)) } },
+            phone = { app.sessions.request(session) { block(phoneTree(session, completeOnly)) } })
+
+    private suspend fun <T> serve(live: suspend () -> T, phone: suspend () -> T): T {
+        val surelyDown = app.reachability.surelyDown()
+        return CarFallback.serve(surelyDown, live, phone, onSource = { source ->
+            // Asked in vain: while the server is known to be unreachable, the next requests don't wait for it again.
+            if (source == CarFallback.Source.PHONE && !surelyDown && !app.reachability.state.value.reachable) app.reachability.failed()
+            if (index.served(source)) sourceSwitched.tryEmit(Unit)
+        })
+    }
 
     private suspend fun phoneTree(session: Session, completeOnly: Boolean): LibraryTree = LibraryTree(phoneSource(session, completeOnly), listLimit)
 
@@ -260,7 +268,7 @@ open class AutoLibraryCallback(
         readLimitHint(params)
         carRequest(browser)
         // Never awaited: the legacy bridge blocks Main on this future.
-        app.scope.launch { app.reachability.refresh(CAR_REFRESH_MS) }
+        if (isCar(browser)) app.scope.launch { app.reachability.refresh(CAR_REFRESH_MS) }
         return getRoot()
     }
 
@@ -464,10 +472,8 @@ open class AutoLibraryCallback(
     private suspend fun startItems(reason: StartQueueResolver.Reason): MediaSession.MediaItemsWithStartPosition {
         val session = connected() ?: throw NotSignedIn()
         try {
-            return CarFallback.serve(app.reachability.state.value,
-                live = { app.sessions.request(session) { startChain(reason, session, null) } },
-                phone = { app.sessions.request(session) { startChain(reason, session, phoneSource(session)) } },
-                onSource = { if (index.served(it)) sourceSwitched.tryEmit(Unit) })
+            return serve(live = { app.sessions.request(session) { startChain(reason, session, null) } },
+                phone = { app.sessions.request(session) { startChain(reason, session, phoneSource(session)) } })
         } catch (e: SubsonicError.Unauthorized) { app.sessions.unauthorized(session.token); throw e }
     }
 
