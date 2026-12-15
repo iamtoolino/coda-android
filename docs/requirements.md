@@ -64,7 +64,7 @@ REQ-SET-1: Coda has only these settings. A new one needs a requirement first.
 
 | ID | Requirement |
 |---|---|
-| REQ-Q-1 | Android 16 (API 36) or newer, phones only, arm64. |
+| REQ-Q-1 | Android 16 (API 36) or newer on phones, foldables and tablets, arm64. |
 | REQ-Q-2 | No analytics, ads or tracking. Coda talks only to the configured server. |
 | REQ-Q-3 | Credentials are encrypted on the phone and never appear in logs, file names, cache keys or other apps. |
 | REQ-Q-4 | Apache-2.0. Licences of bundled libraries are included in the app, and nothing under the GPL is shipped. |
@@ -72,5 +72,5 @@ REQ-SET-1: Coda has only these settings. A new one needs a requirement first.
 
 ## Out of scope
 
-Downloading the whole library, several servers at once, tablets, Wear OS, Chromecast, a light theme, lyrics,
+Downloading the whole library, several servers at once, Wear OS, Chromecast, a light theme, lyrics,
 podcasts, audiobooks and app stores.
