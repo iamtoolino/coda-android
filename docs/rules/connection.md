@@ -36,7 +36,7 @@
 | ID | Rule |
 |---|---|
 | BP-C-30 | With the screen off and music playing, requests are bundled at track changes. There are no periodic saves and no "now playing" reports. |
-| BP-C-31 | If the server doesn't answer, background requests share one backoff: 30 seconds, doubling up to 10 minutes. A network change or any answer resets it. |
+| BP-C-31 | If the server doesn't answer, background requests share one backoff: 30 seconds, doubling up to 10 minutes. A network change or any answer resets it. While a car browses, Coda checks at least once a minute besides. |
 | BP-C-32 | About a minute after a pause, Coda releases the stream, its connections and the foreground service. Play continues at the same position. A phone call doesn't count as a pause. |
 | BP-C-33 | Small signal changes never cause a request. |
 | BP-C-34 | Waveforms and seek bar motion run only while Coda is visible and the screen is on. |

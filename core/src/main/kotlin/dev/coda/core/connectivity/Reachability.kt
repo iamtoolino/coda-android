@@ -38,7 +38,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Offline or unreachable: [SETTLE_MS] after a network change, then [BACK_STEPS_MS] (5, 10, 20, 40, 60 s, the cap), but
  * only while Coda is [attended] (visible, playing or browsed from a car). With the screen off and playing ([quiet]) a probe also waits for the
  * shared [ServerGate] backoff, and a failed one moves it (30 s doubling to 10 min instead of the 60 s cap), so it goes out
- * in the same round as the pending save and scrobbles; the screen coming on ends that wait. Idle (none of
+ * in the same round as the pending save and scrobbles; the screen coming on or a car browsing ends that wait. Idle (none of
  * them) the back timer stops: no probe at all until Coda is attended again (then one at once, the schedule restarting),
  * a network change or a server answer. The way back never stops dead: offline with a usable network, while attended,
  * there is always a probe scheduled or running.
@@ -503,7 +503,7 @@ class Reachability(
         /** After coming back to the front or out of a block, failures don't count this long. */
         const val GRACE_MS = 5_000L
         val BACK_STEPS_MS = longArrayOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L)
-        /** [surelyDown]: longer than the longest gap between two failed probes of the back schedule. */
+        /** [surelyDown]: longer than the longest gap between two failed probes of the back schedule (not while [quiet]). */
         const val RECENT_MS = 75_000L
         /**
          * [refresh] waits at most 15 s (as before OF-2), not for the offer's confirming ping: the sign-out dialog

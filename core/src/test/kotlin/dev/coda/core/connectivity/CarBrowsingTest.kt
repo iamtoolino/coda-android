@@ -19,9 +19,10 @@ class CarBrowsingTest {
     private fun TestScope.at(ms: Long) { advanceTimeBy(ms - testScheduler.currentTime); runCurrent() }
     private fun TestScope.car() = CarBrowsing(backgroundScope) { testScheduler.currentTime }
 
-    private class Server { var up = true; var probes = 0 }
+    private class Server { var up = true; var probes = 0; var answersAfterMs = 0L }
     private fun TestScope.machine(server: Server, car: CarBrowsing) = Reachability(backgroundScope, { testScheduler.currentTime }, {
         server.probes++
+        kotlinx.coroutines.delay(server.answersAfterMs)
         server.up.also { if (!it) throw SubsonicError.Network(java.io.IOException("down")) }
     }, attended = car.browsing)
 
@@ -60,7 +61,8 @@ class CarBrowsingTest {
 
     /** Every car request meanwhile goes to the phone at once; after a pause without probes the server is asked again. */
     @Test fun anUnreachableVerdictHoldsWhileProbedAndAgesAfterwards() = runTest {
-        val server = Server().apply { up = false }
+        // Every probe runs into its full timeout: the longest gaps.
+        val server = Server().apply { up = false; answersAfterMs = 2 * Reachability.PROBE_TIMEOUT_MS }
         val car = car()
         val r = machine(server, car)
         runCurrent()
@@ -68,8 +70,8 @@ class CarBrowsingTest {
         car.request()
         at(20_000)
         r.failed()
-        at(20_000 + Reachability.CONFIRM_MS)
-        for (s in 30L..300L) { at(s * 1_000); assertTrue("probed, at $s s", r.surelyDown()) }
+        at(20_000 + Reachability.CONFIRM_MS + Reachability.PROBE_TIMEOUT_MS)
+        for (s in 40L..300L) { at(s * 1_000); assertTrue("probed, at $s s", r.surelyDown()) }
         // The window is over: no more probes, the verdict gets old.
         at(CarBrowsing.WINDOW_MS + 2 * Reachability.RECENT_MS)
         assertEquals(Link.UNREACHABLE, r.state.value.link)
