@@ -9,7 +9,7 @@ import android.os.HandlerThread
 import dev.coda.core.connectivity.NetworkState
 
 /**
- * A VPN with nothing underneath is no network. Tailscale keeps its VPN as the default network in airplane mode,
+ * A VPN with nothing underneath is no network. A VPN app can keep its VPN as the default network in airplane mode,
  * so "there is a default network" alone kept Coda online. A VPN counts only while a non-VPN network (Wi-Fi, cellular,
  * Ethernet) exists, and then the metered flag and transport come from that network, not from the VPN.
  */

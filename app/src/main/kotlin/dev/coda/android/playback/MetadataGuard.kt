@@ -5,7 +5,7 @@ import androidx.media3.common.MediaMetadata
 
 /**
  * Keeps everything handed to Android Auto and the system UI small and local:
- * - no http(s) artwork URI, in `artworkUri` or in extras: the server (possibly only reachable over Tailscale)
+ * - no http(s) artwork URI, in `artworkUri` or in extras: the server (possibly only reachable over a VPN)
  *   can't be fetched by hosts, and its URL would carry credentials. Only our `content://` provider URIs remain;
  * - free text is truncated, so a server-supplied 1 MB title can't fill the Binder buffer;
  * - the parcelled size (cover bytes plus all other fields) stays under [MAX_PARCEL_BYTES]; the cover is the

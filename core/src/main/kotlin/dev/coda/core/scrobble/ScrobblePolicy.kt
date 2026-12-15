@@ -12,7 +12,7 @@ object ScrobblePolicy {
     const val INITIAL_DELAY_MS = 1_000L
     private const val MAX_DELAY_MS = 30_000L
 
-    /** Durable outbox limits (decisions.md, architecture section 20 Q2). */
+    /** Durable outbox limits (BP-P-40). */
     const val OUTBOX_MAX_ENTRIES = 500
     val OUTBOX_MAX_AGE_MS: Long = TimeUnit.DAYS.toMillis(14)
 

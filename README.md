@@ -26,26 +26,15 @@ Homepage: [coda-android.vercel.app](https://coda-android.vercel.app)
 
 ## Install
 
-Download the APK from the [latest release](../../releases/latest) and install it on an arm64 phone with
-Android 16 (API 36) or newer. Coda isn't in an app store yet.
+Coda runs on arm64 phones with Android 16 or newer. Download the APK from the
+[latest release](../../releases/latest) and follow the [install guide](docs/install.md). Coda isn't in an app store.
 
-This is a complete rewrite. The earlier prototype (releases up to v1.1.0) used a different app id and
-can't be updated to this version, so install Coda fresh.
+## Documentation
 
-## Build from source
-
-This source is version 1.0.0. You need JDK 17 and the Android SDK (platform 36, build-tools
-37.0.0). Set `ANDROID_HOME` to the SDK, or put `sdk.dir=...` in `local.properties`. Then run:
-
-```sh
-./gradlew :app:assembleDebug                                 # debug build
-./gradlew :app:assembleRelease                               # release build, unsigned
-./gradlew :core:test :app:testDebugUnitTest :store:jvmTest   # unit tests
-```
-
-The release APK is `app/build/outputs/apk/release/app-release-unsigned.apk`. Sign it with your own key
-using `apksigner`. To have Gradle sign it, create `~/.coda-release.properties` (outside the repository)
-with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
+- [Requirements](docs/requirements.md) and [behaviour rules](docs/README.md)
+- [Architecture decisions](docs/adr/README.md)
+- [Building and developing](docs/development.md)
+- [Release notes](docs/release-notes/1.0.0.md)
 
 ## License
 
@@ -57,7 +46,5 @@ app they're under Settings → About → Licences.
 MP3 decoding uses a self-built Media3 FFmpeg extension (`app/libs/media3-ffmpeg-mp3-1.11.1.aar`). It contains
 FFmpeg 6.0 with only the MP3 decoders, licensed under the GNU LGPL 2.1 or later. To rebuild it or
 swap in your own FFmpeg libraries, see [`tools/ffmpeg-ext/README.md`](tools/ffmpeg-ext/README.md).
-
-The homepage in `site/` is a static page without a build step; Vercel serves it with Root Directory `site`.
 
 Coda is an independent project and isn't affiliated with or endorsed by Navidrome.

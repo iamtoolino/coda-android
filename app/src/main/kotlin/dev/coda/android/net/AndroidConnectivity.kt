@@ -22,7 +22,7 @@ class AndroidConnectivity(context: Context, private val onNetworkChanged: () -> 
         usable(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET), caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL))
     @Volatile private var current: Network? = manager.activeNetwork
     @Volatile private var caps: NetworkCapabilities? = current?.let { manager.getNetworkCapabilities(it) }
-    /** A VPN with no non-VPN network underneath (Tailscale in airplane mode) is no network. */
+    /** A VPN with no non-VPN network underneath (a VPN app in airplane mode) is no network. */
     private val underlying = UnderlyingNetwork(manager)
     private fun present() = NetworkPresence.present(
         current?.let { NetworkPresence.link(caps) ?: NetworkPresence.Link(vpn = false, unmetered = false, cellular = false) },

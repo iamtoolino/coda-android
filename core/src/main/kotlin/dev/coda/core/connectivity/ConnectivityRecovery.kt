@@ -40,7 +40,7 @@ class ConnectivityRecovery(private val policy: RecoveryPolicy = RecoveryPolicy()
         val attempt: Int, val retryAtMs: Long, val sinceMs: Long = 0, val lockUntilMs: Long = Long.MAX_VALUE,
         /**
          * A probe failed past the lock window: the wait sleeps (no timed probe, no locks; the foreground
-         * service stays, see docs/reports/BAT-6b.md). Stays set for this wait, through switches, Play and Retry.
+         * service stays, BP-C-10). Stays set for this wait, through switches, Play and Retry.
          */
         val asleep: Boolean = false) {
         /** False between probes for a paused or sleeping wait: nothing is due until Play, Retry or a network switch. */

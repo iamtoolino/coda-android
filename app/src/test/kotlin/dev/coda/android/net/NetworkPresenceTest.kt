@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A VPN with nothing underneath (Tailscale in airplane mode) is no network; over Wi-Fi or mobile data it is. */
+/** A VPN with nothing underneath (a VPN app in airplane mode) is no network; over Wi-Fi or mobile data it is. */
 class NetworkPresenceTest {
     private val wifi = Link(vpn = false, unmetered = true, cellular = false)
     private val meteredWifi = Link(vpn = false, unmetered = false, cellular = false)

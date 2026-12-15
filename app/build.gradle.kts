@@ -98,7 +98,7 @@ android {
     // Battery diagnostics (log, counters, "Export battery log") in debug and preview builds only. A preview is a
     // release build whose versionName carries "-pre" (prerelease/* branches); any other release, and benchmark, compile
     // the inline no-op stub, so no diagnostics class, string or provider ships. -Pcoda.batteryLog=true|false overrides
-    // the release choice (the release check in docs/reports/BAT-1a.md builds both).
+    // the release choice (a release check builds both).
     val batteryLogInRelease = providers.gradleProperty("coda.batteryLog").orNull?.toBoolean()
         ?: defaultConfig.versionName.orEmpty().contains("-pre")
     for ((type, on) in listOf("debug" to true, "release" to batteryLogInRelease, "benchmark" to false)) {

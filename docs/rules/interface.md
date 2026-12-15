@@ -1,0 +1,46 @@
+# Behaviour rules: interface
+
+## Colour
+
+| ID | Rule |
+|---|---|
+| BP-U-1 | One cover has one accent, and every screen uses it. It is always taken from the 472-pixel copy. |
+| BP-U-2 | A cover without a usable colour gives a neutral accent. A missing cover gives Coda's own colour and artwork, never the server's placeholder. |
+| BP-U-3 | A page waits up to 150 ms for its colour before it appears. A colour that arrives later fades in. |
+
+## Motion and layout
+
+| ID | Rule |
+|---|---|
+| BP-U-10 | The library keeps its screen and scroll position under Now Playing. |
+| BP-U-11 | Now Playing grows out of the mini player. Opened from the playing album's page, it grows out of that page's cover. |
+| BP-U-12 | Loading, errors and waiting states never move the rest of the page. |
+| BP-U-13 | Motion follows the system animation setting. With animations off, states change directly. |
+| BP-U-14 | Colours and sizes come from `design/tokens.json`. |
+| BP-U-15 | Standard Material 3 and platform components come first. A custom control needs a reason, stated where it is built. |
+
+## Accessibility
+
+| ID | Rule |
+|---|---|
+| BP-U-20 | Touch targets are at least 48 dp. |
+| BP-U-21 | With TalkBack, each row is one stop, pages announce their title, and queue and mini player actions are in the actions menu. |
+| BP-U-22 | Screens stay usable at 200% font size. |
+
+## Offline presentation
+
+| ID | Rule |
+|---|---|
+| BP-U-30 | Offline, lists show what is on the phone, and Play takes only those songs. |
+| BP-U-31 | Only complete albums hides albums with missing songs from offline lists, in the app and in Android Auto. An album whose track total is unknown counts as incomplete. |
+| BP-U-33 | Offline, a playlist shows as soon as one of its songs is on the phone. With Only complete albums on, it needs at least half of its songs and at least 3. Prefer offline playlists always show. |
+| BP-U-34 | If a refresh fails while a list is on screen, the list stays and Coda tries again later without a message. |
+| BP-U-32 | Cached content stays visible while it refreshes. |
+
+## Android Auto
+
+| ID | Rule |
+|---|---|
+| BP-U-40 | Artwork reaches the car as a content address without a server address or credentials. |
+| BP-U-41 | The car display controls its own colours. Coda's accent isn't used there. |
+| BP-U-42 | Voice requests play from the phone when the server can't answer, and a failure is reported. |

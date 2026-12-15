@@ -20,7 +20,6 @@ The native FFmpeg decoder inventory is exactly `mp3`, `mp3float`.
   `arm64-v8a` only, matching the app. x86_64 is not built or shipped.
 
 ```sh
-source scripts/lib/env.sh
 ./tools/ffmpeg-ext/build.sh
 (cd app/libs && shasum -a 256 -c media3-ffmpeg-mp3-1.11.1.sha256)
 ```

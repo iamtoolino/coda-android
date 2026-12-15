@@ -393,7 +393,7 @@ class Reachability(
     /**
      * The network has been missing or unusable for [OFFLINE_AFTER_MS] (or changed between the two after that). The result
      * depends only on the network, not on the state before: none is Offline (automatic), a captive portal or a network
-     * without INTERNET is Server unreachable (the offer; PO question in docs/reports/OF-1b.md). A chosen offline stays chosen.
+     * without INTERNET is Server unreachable (the offer, BP-C-22). A chosen offline stays chosen.
      */
     private fun evaluateNetwork(now: Long) {
         if (now - netSince < OFFLINE_AFTER_MS) return
