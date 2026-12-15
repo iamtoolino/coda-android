@@ -161,8 +161,11 @@ class WayBack(phone: Boolean) {
     var fromPhone by mutableStateOf(phone)
         private set
     private var answersAtReturn = -1
-    /** [answers]: the live answers the view's model has had so far (it counts each one). */
-    fun update(phone: Boolean, answers: Int) {
+    private var source: Any? = null
+    /** [answers]: the live answers the view's model [source] has had so far (it counts each one). */
+    fun update(phone: Boolean, answers: Int, source: Any? = null) {
+        // Another model counts its own answers: wait for its next one.
+        if (source != this.source) { this.source = source; answersAtReturn = -1 }
         if (phone) { fromPhone = true; answersAtReturn = -1; return }
         if (!fromPhone) return
         if (answersAtReturn < 0) { answersAtReturn = answers; return }
@@ -175,14 +178,16 @@ class WayBack(phone: Boolean) {
  * the model is still [loading], so a slow answer is never cut off; only while the app is in front (no requests in the background).
  */
 @Composable
-fun rememberFromPhone(phone: Boolean, answers: Int, loading: () -> Boolean = { false }, reload: () -> Unit): Boolean {
+fun rememberFromPhone(phone: Boolean, answers: Int, loading: () -> Boolean = { false }, reload: () -> Unit,
+    /** Which model answers, for a view that has several. */
+    source: Any? = null): Boolean {
     val way = remember { WayBack(phone) }
-    way.update(phone, answers)
+    way.update(phone, answers, source)
     val waiting = !phone && way.fromPhone
     val latestReload by rememberUpdatedState(reload)
     val latestLoading by rememberUpdatedState(loading)
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(waiting, lifecycle) {
+    LaunchedEffect(waiting, lifecycle, source) {
         if (!waiting) return@LaunchedEffect
         var step = 0
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {

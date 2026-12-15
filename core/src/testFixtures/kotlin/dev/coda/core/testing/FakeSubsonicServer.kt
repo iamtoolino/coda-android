@@ -125,6 +125,17 @@ class FakeSubsonicServer(
         if (entries != null) { if (index in entries.indices) playlistEntries = entries.filterIndexed { i, _ -> i != index } }
         else if (index in defaultPlaylist.indices) defaultPlaylist.removeAt(index)
     }
+    /** Album id to the time it was marked, in marking order: what `star` and `unstar` change and `type=starred` lists, newest first. */
+    val favourites: MutableMap<String, String> = java.util.Collections.synchronizedMap(LinkedHashMap())
+    /** Answers `star` and `unstar` with HTTP 503. */
+    @Volatile var failFavourites = false
+    private val favouriteClock = java.util.concurrent.atomic.AtomicInteger()
+    private fun mark(albumId: String) {
+        favourites.remove(albumId)
+        favourites[albumId] = java.time.Instant.parse("2026-03-01T00:00:00Z").plusSeconds(favouriteClock.incrementAndGet().toLong()).toString()
+    }
+    private fun favouriteAlbums(from: List<dev.coda.core.subsonic.Album>) = synchronized(favourites) { favourites.entries.reversed().toList() }
+        .mapNotNull { (id, at) -> from.find { it.id == id }?.copy(starred = at) }
     data class CreatedPlaylist(val name: String, val ids: List<String>)
     val createdPlaylists = java.util.concurrent.CopyOnWriteArrayList<CreatedPlaylist>()
     @Volatile var failRatings = false
@@ -234,6 +245,12 @@ class FakeSubsonicServer(
                 ratings += Rating(url.queryParameter("id").orEmpty(), url.queryParameter("rating")?.toIntOrNull() ?: -1)
                 json("")
             }
+            "star", "unstar" -> {
+                if (failFavourites) return MockResponse().setResponseCode(503)
+                val id = url.queryParameter("albumId") ?: return error(10, "Required parameter is missing")
+                if (endpoint == "star") mark(id) else favourites.remove(id)
+                json("")
+            }
             "createPlaylist" -> {
                 if (failPlaylistCreation) return MockResponse().setResponseCode(503)
                 val name = url.queryParameter("name").orEmpty()
@@ -262,6 +279,10 @@ class FakeSubsonicServer(
                 val offset = url.queryParameter("offset")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
                 val size = url.queryParameter("size")?.toIntOrNull()?.coerceIn(0, 500) ?: 10
                 albumListRequests += AlbumListRequest(url.queryParameter("type").orEmpty(), size, offset)
+                if (url.queryParameter("type") == "starred") {
+                    val known = albumList ?: SyntheticLibrary.albums.map { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(albumJson(it)) }
+                    return json(",\"albumList2\":{\"album\":${kotlinx.serialization.json.Json.encodeToString(favouriteAlbums(known).drop(offset).take(size))}}")
+                }
                 val sourceAlbums = if (url.queryParameter("type") == "alphabeticalByName") SyntheticLibrary.albums.sortedBy { it.name.lowercase() } else SyntheticLibrary.albums
                 val albums = if (url.queryParameter("type") in emptyAlbumListTypes) emptyList() else sourceAlbums.drop(offset).take(size)
                 json(",\"albumList2\":{\"album\":[${albumList?.drop(offset)?.take(size)?.joinToString { kotlinx.serialization.json.Json.encodeToString(it) } ?: albums.joinToString { albumJson(it) }}]}")
@@ -372,7 +393,8 @@ class FakeSubsonicServer(
                 val type = url.queryParameter("type").orEmpty()
                 albumListRequests += AlbumListRequest(type, size, offset)
                 val seed = if (type == "random") randomRequests.incrementAndGet() else 0
-                json(",\"albumList2\":{\"album\":${albums(library.albumList(type, seed).drop(offset).take(size))}}")
+                val list = if (type == "starred") favouriteAlbums(library.albums) else library.albumList(type, seed)
+                json(",\"albumList2\":{\"album\":${albums(list.drop(offset).take(size))}}")
             }
             "getArtists" -> json(""","artists":{"ignoredArticles":"${SyntheticLargeLibrary.IGNORED_ARTICLES}","index":[{"name":"*","artist":${json.encodeToString(library.artists)}}]}""")
             "getArtist" -> {

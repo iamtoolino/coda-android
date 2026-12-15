@@ -75,17 +75,36 @@ class PhoneTreeSourceTest {
         val tree = tree()
         assertEquals(listOf("home", "albums", "artists", "playlists"), tree.ids("root"))
         // No server bookmarks offline: Home leaves Continue Listening out, as the phone's offline Home does.
-        assertEquals(listOf("home/newest", "home/byYear", "home/recent", "playlists"), tree.ids("home"))
+        assertEquals(listOf("home/recent", "home/newest", "home/favourites", "playlists"), tree.ids("home"))
     }
 
     @Test fun homeShelvesComeFromThePhone() = runBlocking {
         val tree = tree(playedAt = mapOf("s-6" to 5L, "s-1" to 9L))
         assertEquals(listOf("album/al-2", "album/al-3", "album/al-1"), tree.ids("home/newest"))
-        assertEquals(listOf("album/al-2", "album/al-1", "album/al-3"), tree.ids("home/byYear"))
         // Recently played: the phone's own play dates, latest first.
         assertEquals(listOf("album/al-1", "album/al-3"), tree.ids("home/recent"))
         // A car still holding the shelf's id gets an empty list, not an error.
         assertEquals(emptyList<String>(), tree.ids("home/continue"))
+    }
+
+    /** BP-U-53: the last known favourites that are on the phone, in their order; "Only complete albums" applies too. */
+    @Test fun favouritesAreThoseOnThePhone() = runBlocking {
+        val tree = tree()
+        assertEquals(emptyList<String>(), tree.ids("home/favourites"))
+        store.snapshots.putFavourites(listOf(a4, a3, a2).map { it.copy(starred = "2026-01-01T00:00:00Z") })
+        fun fresh(completeOnly: Boolean) = LibraryTree(PhoneTreeSource(OfflineCatalogue(store), onPhone, emptyMap(), completeOnly))
+        assertEquals(listOf("album/al-3", "album/al-2"), fresh(false).ids("home/favourites"))
+        assertEquals(listOf("album/al-2"), fresh(true).ids("home/favourites"))
+    }
+
+    /** BP-U-51, BP-U-53: the car keeps the saved order, also where the phone's own album says another date or none. */
+    @Test fun favouritesKeepTheSavedOrder() = runBlocking {
+        val tree = tree()
+        store.mirrorPage("album/al-2", CatalogueCollector.json.encodeToString(AlbumSnapshot.serializer(),
+            AlbumSnapshot(a2.copy(starred = "2020-01-01T00:00:00Z"), pages[1].songs)))
+        store.snapshots.putFavourites(listOf(a3.copy(starred = "2026-01-02T00:00:00Z"), a2.copy(starred = "2020-01-01T00:00:00Z")))
+        store.awaitWrites()
+        assertEquals(listOf("album/al-3", "album/al-2"), tree.ids("home/favourites"))
     }
 
     @Test fun albumsAndArtistsListOnlyWhatIsOnThePhone() = runBlocking {
@@ -150,7 +169,6 @@ class PhoneTreeSourceTest {
         val tree = tree(completeOnly = true, playedAt = mapOf("s-6" to 5L, "s-1" to 9L, "s-4" to 1L))
         assertEquals(listOf("album/al-2"), tree.ids("albums"))
         assertEquals(listOf("album/al-2"), tree.ids("home/newest"))
-        assertEquals(listOf("album/al-2"), tree.ids("home/byYear"))
         assertEquals(listOf("album/al-2"), tree.ids("home/recent"))
         // Zed has only a partial album here: no artist row, no page.
         assertEquals(listOf("artist/ar-1"), tree.ids("artists"))

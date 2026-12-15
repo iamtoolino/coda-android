@@ -19,6 +19,24 @@ class LibraryMutationsTest {
         }
     }
 
+    /** BP-U-50: the album's heart is the server's star; BP-U-51: listed by the time it was marked, newest first. */
+    @Test fun favouritesAreMarkedRemovedAndListedOnTheServer() = runBlocking {
+        FakeSubsonicServer().use { server ->
+            val client = SubsonicClient(SubsonicConfig(server.baseUrl, "synthetic", "synthetic-password", "Test"))
+            suspend fun listed() = dev.coda.core.library.allFavourites { size, offset -> client.getAlbumList2(size, offset, AlbumListType.FAVOURITES) }
+            assertEquals(emptyList<Album>(), listed())
+            client.setFavourite("album-1", true); client.setFavourite("album-2", true)
+            assertEquals(listOf("album-2", "album-1"), listed().map { it.id })
+            assertTrue(listed().all { it.starred != null })
+            assertTrue("a favourite is no rating", server.ratings.isEmpty())
+            client.setFavourite("album-2", false)
+            assertEquals(listOf("album-1"), listed().map { it.id })
+            server.failFavourites = true
+            try { client.setFavourite("album-1", false); fail("Expected failure") } catch (_: SubsonicError.Http) { }
+            assertEquals(setOf("album-1"), server.favourites.keys)
+        }
+    }
+
     @Test fun ratingsAndPlaylistPreserveDuplicatesAndOrder() = runBlocking {
         FakeSubsonicServer().use { server ->
             val client = SubsonicClient(SubsonicConfig(server.baseUrl, "synthetic", "synthetic-password", "Test"))

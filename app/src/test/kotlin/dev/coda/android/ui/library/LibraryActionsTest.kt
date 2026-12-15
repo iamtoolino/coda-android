@@ -33,6 +33,9 @@ class LibraryActionsTest {
         assertEquals(0, model.ratings.value.overrides["album"])
         assertFalse(model.ratings.value.failed)
         assertNull(model.ratings.value.failedId)
+        // The rating given while the first was on its way went out after it.
+        assertEquals("song" to 2, calls[1])
+        assertEquals(2, model.ratings.value.overrides["song"])
     }
     @Test fun dragKeepsLatestOptimisticValueAndSerializesServerWrites() = check {
         val gate = CompletableDeferred<Unit>()

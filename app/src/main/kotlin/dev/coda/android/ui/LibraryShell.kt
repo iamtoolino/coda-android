@@ -234,21 +234,29 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
     val actions: LibraryActions = viewModel(factory = viewModelFactory { initializer { LibraryActions(session, sessions) } })
     val albums: CollectionViewModel = viewModel(key = "albums", factory = viewModelFactory { initializer { CollectionViewModel(session, sessions, snapshots, app.networkRecovered) } })
     val playlists: CollectionViewModel = viewModel(key = "playlists", factory = viewModelFactory { initializer { CollectionViewModel(session, sessions, snapshots, app.networkRecovered) } })
-    val albumsState by albums.state.collectAsState()
+    val pagedAlbums by albums.state.collectAsState()
+    val favourites: FavouritesViewModel = viewModel(key = "favourites", factory = viewModelFactory { initializer { FavouritesViewModel(session, sessions, snapshots, app.networkRecovered) } })
+    val favouritesState by favourites.state.collectAsState()
+    val favouritesNow = rememberUpdatedState(favouritesState)
     val playlistsState by playlists.state.collectAsState()
     val artistsState by artists.state.collectAsState()
     val searchState by search.state.collectAsState()
     // The view models are per session, so a re-login (new token, shell still composed) must ask them to load again.
-    LaunchedEffect(session.token) { artists.artists() }
+    LaunchedEffect(session.token) { artists.artists(); favourites.load() }
     var preparationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var preparing by remember { mutableStateOf(false) }
     var preparationFailed by remember { mutableStateOf(false) }
     var tab by navClock.stamp(rememberSaveable { mutableStateOf(0) })
     val albumSort = AlbumSort.valueOf(albumSortName ?: AlbumSort.TITLE.name)
     val playlistSort = PlaylistSort.valueOf(playlistSortName ?: PlaylistSort.NAME.name)
+    // Favourites is a list of its own, shared with the album menu; every other sort pages through the library.
+    val albumsState = if (albumSort == AlbumSort.FAVOURITES) remember(favouritesState) { favouritesState.collection() } else pagedAlbums
+    fun loadAlbums(refresh: Boolean) = if (albumSort == AlbumSort.FAVOURITES) favourites.load(refresh)
+        else albums.albums(albumSort.type, albumSort.sections, refresh)
     LaunchedEffect(session.token, tab, albumSort, albumSortName != null) {
-        // A revisit or sort change reuses the loaded library within the freshness window; leaving the tab stops paging.
-        if (tab == 1) { if (albumSortName != null) albums.albums(albumSort.type, albumSort.sections) } else albums.pause()
+        // A revisit or sort change reuses the loaded library within the freshness window; leaving the tab or its paged sorts stops paging.
+        if (tab != 1 || albumSort == AlbumSort.FAVOURITES) albums.pause()
+        if (tab == 1 && albumSortName != null) loadAlbums(refresh = false)
         if (tab == 3) playlists.playlists()
     }
     var settingsOpen by navClock.stamp(rememberSaveable { mutableStateOf(false) })
@@ -451,6 +459,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         openAlbum = { album -> openAlbum(album.id, album.artworkId, coverKnown = album.coverArt != null) },
         openArtist = { id -> artistId = id; albumId = null; playlistId = null; settingsOpen = false },
         rate = { id, value -> actions.rate(id, value) },
+        isFavourite = { album -> favouritesNow.value.has(album) }, setFavourite = favourites::set, favouriteRefused = favourites.refused,
         playlistChanged = { id -> stalePlaylists.add(id); scope.launch(Dispatchers.IO) { snapshots.markPlaylistStale(id) }; playlistRevision++; playlists.playlists() },
         playlistDeleted = { id -> stalePlaylists.remove(id); if (playlistId == id) playlistId = null; playlists.playlists() },
         unauthorized = { sessions.unauthorized(session.token) },
@@ -589,7 +598,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                     val live by model.state.collectAsState()
                     LaunchedEffect(id, playlistRevision) { model.playlist(id) }
                     // Offline, a kept playlist from the phone, its missing tracks dimmed.
-                    val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, live.answers, { live.loading }) { model.playlist(id) }
+                    val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, live.answers, { live.loading }, { model.playlist(id) })
                     val phonePage by produceState<CollectionState?>(null, id, fromPhone, phoneLibrary.revision) { if (fromPhone) value = phoneLibrary.playlist(id) }
                     // A: Home's toned-down corner glow over the playing album's faint cover (the shared layer above).
                     dev.coda.android.ui.offline.PhoneOrLive(fromPhone, phonePage, live, phoneLibrary.onPhone, live.loading, live.failed) { state ->
@@ -651,7 +660,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                     val live by model.state.collectAsState()
                     LaunchedEffect(id) { model.artist(id) }
                     // Offline, own albums plus "Appears on" from the phone.
-                    val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, live.answers, { live.loading }) { model.artist(id) }
+                    val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, live.answers, { live.loading }, { model.artist(id) })
                     val phonePage by produceState<LibraryState?>(null, id, fromPhone, phoneLibrary.revision) { if (fromPhone) value = phoneLibrary.artist(id) }
                     dev.coda.android.ui.offline.PhoneOrLive(fromPhone, phonePage, live, phoneLibrary.onPhone, live.loading, live.failed) { state ->
                     // The artist page is a standard context: the playing item's accent, not one from the discography.
@@ -670,10 +679,11 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
             is ShellScreen.Root -> when (page.tab) {
             1 -> {
                 // The library tabs sit on Home's calm backdrop (the shared layer above, fixed behind the list).
-                val reload = { if (albumSort == AlbumSort.RANDOM) albums.reshuffle() else albums.albums(albumSort.type, albumSort.sections, refresh = true) }
+                val reload = { if (albumSort == AlbumSort.RANDOM) albums.reshuffle() else loadAlbums(refresh = true) }
                 // Offline, the albums on the phone in the chosen sort; back online, they stay until the live list is in
                 // (all its pages, so a retry never cuts the paging short).
-                val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, albumsState.answers, { albumsState.loading || albumsState.loadingMore }) { albums.albums(albumSort.type, albumSort.sections, refresh = true) }
+                val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, albumsState.answers, { albumsState.loading || albumsState.loadingMore },
+                    reload = { loadAlbums(refresh = true) }, source = albumSort == AlbumSort.FAVOURITES)
                 var phoneShuffle by remember { mutableIntStateOf(0) }
                 val phoneAlbums by produceState<CollectionState?>(null, fromPhone, phoneLibrary.revision, albumSort, phoneShuffle) {
                     if (fromPhone) phoneLibrary.albums(albumSort.type, albumSort.sections)?.let { value = it }
@@ -716,7 +726,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
             4 -> {
                 // Offline, Search reads the catalogue's FTS index, only what's on the phone; the model keeps the query
                 // (no request) for the way back, which asks the server for it and cross-fades when the answer is in.
-                val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, searchState.answers, { searchState.loading }) { search.search(searchState.query) }
+                val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, searchState.answers, { searchState.loading }, { search.search(searchState.query) })
                 // Typing is debounced as online (250 ms); the first read and a cache change are not.
                 var phoneSearched by remember { mutableStateOf<String?>(null) }
                 val phoneResults by produceState<LibraryState?>(null, fromPhone, searchState.query, phoneLibrary.revision) {
@@ -761,7 +771,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                 }
                 // Offline, Home from the phone (shelves on the catalogue, Continue Listening where the next track is here,
                 // no handoff offer); back online it stays until the live shelves are in.
-                val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, homeState.answers, { homeState.loading }) { home.refresh() }
+                val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, homeState.answers, { homeState.loading }, { home.refresh() })
                 val liveHome = remember(homeState, handoffOffer) { homeState.copy(handoff = handoffOffer) }
                 val phoneHome = remember(fromPhone, homeState.continueListening, homeState.resumeProgress, phoneLibrary.revision) {
                     if (fromPhone) phoneLibrary.home(homeState) else null }

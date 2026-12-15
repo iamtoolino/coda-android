@@ -68,6 +68,16 @@ class SnapshotStoreTest {
         assertEquals(listOf("s1"), s.search("cafe").songs.map { it.id })
     }
 
+    /** BP-U-53: the favourites keep their order, and Search finds them like any saved page. */
+    @Test fun roundTripsFavourites() = runBlocking {
+        val s = store()
+        assertNull(s.favourites())
+        s.putFavourites(listOf(Album("a2", "Absent Friends", starred = "2026-02-01T00:00:00Z"), album))
+        assertEquals(listOf("a2", "a1"), s.favourites()!!.map { it.id })
+        assertEquals("2026-02-01T00:00:00Z", s.favourites()!!.first().starred)
+        assertEquals(listOf("a2"), s.search("absent friends").albums.map { it.id })
+    }
+
     @Test fun searchIsAccentAndCaseInsensitiveAcrossSnapshots() = runBlocking {
         val library = library()
         val s = library.snapshots

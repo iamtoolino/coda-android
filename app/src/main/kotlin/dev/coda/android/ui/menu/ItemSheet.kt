@@ -54,6 +54,7 @@ internal fun MenuAction.icon(): ImageVector = when (this) {
     MenuAction.PLAY_NEXT -> PlayNextIcon
     MenuAction.ADD_TO_QUEUE -> AddToQueueIcon
     MenuAction.ADD_TO_PLAYLIST -> Icons.AutoMirrored.Filled.PlaylistAdd
+    MenuAction.FAVOURITE -> Icons.Outlined.FavoriteBorder
     MenuAction.KEEP_OFFLINE -> Icons.Outlined.DownloadForOffline
     MenuAction.GO_TO_ALBUM -> Icons.Outlined.Album
     MenuAction.GO_TO_ARTIST -> Icons.Outlined.Person
@@ -64,9 +65,8 @@ internal fun MenuAction.icon(): ImageVector = when (this) {
     MenuAction.REMOVE_FROM_PLAYLIST -> Icons.Outlined.RemoveCircleOutline
 }
 
-/** The Keep offline switch row's state: the toggle and its quiet line. */
-data class KeepOfflineRow(val kept: Boolean, val line: String?, val enabled: Boolean,
-    val toggle: (Boolean) -> Unit)
+/** A switch row's state (Favourite, Prefer offline): the toggle and its quiet line. */
+data class SwitchRow(val on: Boolean, val line: String?, val enabled: Boolean, val toggle: (Boolean) -> Unit)
 
 /**
  * "Sheet: Grouped buttons": header (cover, title, meta), the album rating row, one row of up to
@@ -82,7 +82,8 @@ internal fun ItemSheet(
     header: @Composable () -> Unit,
     enabled: (MenuAction) -> Boolean = { true },
     rating: (@Composable () -> Unit)? = null,
-    keepOffline: KeepOfflineRow? = null,
+    /** The entries drawn as switches; tapping one keeps the sheet open. */
+    switches: Map<MenuAction, SwitchRow> = emptyMap(),
     tag: String = "itemSheet",
     /** The sheet's own snackbar: the sheet is a window above the shell, so a notice from inside it shows here. */
     snackbar: SnackbarHostState? = null,
@@ -100,7 +101,8 @@ internal fun ItemSheet(
                     if (index > 0 || spec.buttons.isEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = Hairline)
                     else Spacer(Modifier.height(8.dp))
                     group.forEach { action ->
-                        if (action == MenuAction.KEEP_OFFLINE && keepOffline != null) KeepOfflineSwitch(keepOffline, colors)
+                        val switch = switches[action]
+                        if (switch != null) SwitchEntry(action, switch, colors)
                         else EntryRow(action, enabled(action), detail(action)) { onAction(action) }
                     }
                 }
@@ -208,22 +210,27 @@ private fun EntryRow(action: MenuAction, enabled: Boolean, detail: String? = nul
 }
 
 /**
- * Keep offline 64 dp: one switch and the line under it. The icon turns accent while on. Switching
- * off removes the set without asking (the caller). Switching on again keeps the whole set and downloads what is missing.
+ * Switch entry 64 dp: one switch and the line under its label. The icon turns accent while on (Favourite's heart also
+ * fills). Switching Prefer offline off removes the set without asking (the caller); on again keeps the whole set and
+ * downloads what is missing.
  */
 @Composable
-private fun KeepOfflineSwitch(row: KeepOfflineRow, colors: MenuColors) {
+private fun SwitchEntry(action: MenuAction, row: SwitchRow, colors: MenuColors) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
-        .toggleable(row.kept, enabled = row.enabled, role = Role.Switch, onValueChange = row.toggle)
-        .alpha(if (row.enabled) 1f else .38f).padding(horizontal = 20.dp).testTag(MenuAction.KEEP_OFFLINE.tag),
+        .toggleable(row.on, enabled = row.enabled, role = Role.Switch, onValueChange = row.toggle)
+        .alpha(if (row.enabled) 1f else .38f).padding(horizontal = 20.dp).testTag(action.tag),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(MenuAction.KEEP_OFFLINE.icon(), null, Modifier.size(24.dp), tint = if (row.kept) colors.text else MenuText2)
+        Icon(if (row.on && action == MenuAction.FAVOURITE) Icons.Filled.Favorite else action.icon(), null, Modifier.size(24.dp),
+            tint = if (row.on) colors.text else MenuText2)
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(MenuAction.KEEP_OFFLINE.label, fontSize = 15.sp, color = MenuText1)
-            if (row.line != null) Text(row.line, Modifier.testTag("keepOfflineLine"), fontSize = 12.5.sp, color = MenuText2)
+            Text(action.label, fontSize = 15.sp, color = MenuText1)
+            if (row.line != null) Text(row.line, Modifier.testTag(action.lineTag), fontSize = 12.5.sp, color = MenuText2)
         }
-        Switch(row.kept, null, enabled = row.enabled, colors = SwitchDefaults.colors(checkedTrackColor = colors.fill,
+        Switch(row.on, null, enabled = row.enabled, colors = SwitchDefaults.colors(checkedTrackColor = colors.fill,
             checkedThumbColor = colors.onFill, checkedBorderColor = colors.fill))
     }
 }
+
+/** The test tag of a switch entry's line: "keepOfflineLine", "favouriteLine". */
+private val MenuAction.lineTag get() = tag.removePrefix("menu").replaceFirstChar { it.lowercase() } + "Line"

@@ -21,13 +21,14 @@ Coda uses the Subsonic API 1.16.1 with some OpenSubsonic fields.
 | `search3` | Search, voice search and an artist's appearances on other albums |
 | `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist` | Playlists |
 | `setRating` | Album ratings |
+| `star`, `unstar` | Album favourites |
 | `scrobble` | Now playing and completed plays |
 | `getPlayQueue`, `savePlayQueue` | Queue handoff |
 | `getBookmarks`, `createBookmark`, `deleteBookmark` | Continue Listening |
 | `getCoverArt` | Artwork |
 | `stream` | Playback and downloads: `format=raw`, or `format=opus` with `maxBitRate=128` |
 
-Coda doesn't use favourites, lyrics, genres, similar songs, shares, podcasts or library scans.
+Coda doesn't use favourite songs and artists, lyrics, genres, similar songs, shares, podcasts or library scans.
 
 ## Server differences Coda handles
 
@@ -35,6 +36,7 @@ Coda doesn't use favourites, lyrics, genres, similar songs, shares, podcasts or 
 - An album without a cover may return a generic placeholder. Coda shows its own artwork instead.
 - A server without a transcoder answers an Opus request with the original. Coda recognises this from the content and
   plays it as the original.
+- A server may list favourites in another order. Coda sorts them by the time they were marked.
 - `savePlayQueue` doesn't return the new change time. Coda reads the queue back once after saving.
 - Playlist songs are removed by position. Coda loads the playlist again first and does nothing if it has changed.
 - Album resume is stored as a bookmark at position 0 with a short JSON comment, in the format that Coda for macOS

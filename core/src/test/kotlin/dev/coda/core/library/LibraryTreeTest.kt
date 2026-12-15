@@ -16,12 +16,12 @@ class LibraryTreeTest {
         }
     }
 
-    @Test fun rootHasFourTabsAndHomeHasTheMacShelves() = withTree { tree ->
+    @Test fun rootHasFourTabsAndHomeHasItsShelves() = withTree { tree ->
         assertEquals(listOf("home", "albums", "artists", "playlists"), tree.children("root", 0, 50)!!.map { it.id })
         assertEquals(listOf("Home", "Albums", "Artists", "Playlists"), tree.children("root", 0, 50)!!.map { it.title })
-        assertEquals(listOf("Recently Added", "Recent Releases", "Recently Played", "Continue Listening", "Playlists"),
+        assertEquals(listOf("Recently Played", "Continue Listening", "Recently Added", "Favourites", "Playlists"),
             tree.children("home", 0, 50)!!.map { it.title })
-        assertEquals(listOf("home/newest", "home/byYear", "home/recent", "home/continue", "playlists"),
+        assertEquals(listOf("home/recent", "home/continue", "home/newest", "home/favourites", "playlists"),
             tree.children("home", 0, 50)!!.map { it.id })
         assertTrue(tree.children("root", 0, 50)!!.all { it.browsable && !it.playable })
     }
@@ -93,8 +93,7 @@ class LibraryTreeTest {
         MockWebServer().use { server ->
             server.start()
             val tree = LibraryTree(SubsonicClient(SubsonicConfig(server.url("/").toString(), "synthetic", "synthetic")))
-            for ((id, type) in listOf("home/newest" to "newest", "home/byYear" to "byYear",
-                "home/recent" to "recent")) {
+            for ((id, type) in listOf("home/newest" to "newest", "home/recent" to "recent")) {
                 server.enqueue(MockResponse().setBody(
                     """{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"a","name":"A"}]}}}"""))
                 assertEquals(listOf("album/a"), tree.children(id, 3, 25)!!.map { it.id })
@@ -103,6 +102,20 @@ class LibraryTreeTest {
                 assertEquals("25", url.queryParameter("size"))
                 assertEquals("75", url.queryParameter("offset"))
             }
+        }
+    }
+
+    /** REQ-LIB-7: the car's Favourites, newest first (BP-U-51), opening like any album list. */
+    @Test fun favouritesShelfListsTheMarkedAlbums() = runBlocking {
+        FakeSubsonicServer().use { server ->
+            val client = SubsonicClient(SubsonicConfig(server.baseUrl, "synthetic", "synthetic-password"))
+            val tree = LibraryTree(client)
+            assertEquals(emptyList<LibraryNode>(), tree.children("home/favourites", 0, 50))
+            client.setFavourite("album-2", true); client.setFavourite("album-1", true)
+            val shelf = tree.children("home/favourites", 0, 50)!!
+            assertEquals(listOf("album/album-1", "album/album-2"), shelf.map { it.id })
+            assertTrue(shelf.all { it.browsable && !it.playable })
+            assertEquals("home/favourites", tree.item("home/favourites")!!.id)
         }
     }
 

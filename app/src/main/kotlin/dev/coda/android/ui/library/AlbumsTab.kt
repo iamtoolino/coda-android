@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -70,8 +71,8 @@ internal fun albumGridIndex(albums: List<Album>, sections: List<dev.coda.core.li
         i + if (sections.isEmpty()) 0 else sections.indexOfLast { it.start <= i } + 1 }
 
 /**
- * Albums tab (frames B1–B10): enter-always header with count and density toggle, the seven sorts as chips,
- * per-sort pinned sections on a backdrop band and the fast-scroll thumb (none for Random).
+ * Albums tab (frames B1–B10): enter-always header with count and density toggle, the sorts as chips,
+ * per-sort pinned sections on a backdrop band and the fast-scroll thumb (none for Favourites and Random).
  */
 @Composable
 internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, fetcher: CoverArtFetcher, accent: AccentState,
@@ -142,10 +143,13 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
                     }
                 }
                 albums.isEmpty() && fromPhone -> item(key = "empty", span = full) {
-                    // Recently Played, Most Played and Top Rated list only some albums: their empty list is not an empty phone.
-                    if (sort == AlbumSort.PLAYED || sort == AlbumSort.FREQUENT || sort == AlbumSort.RATED)
+                    // These sorts list only some albums: their empty list is not an empty phone.
+                    if (sort == AlbumSort.PLAYED || sort == AlbumSort.FREQUENT || sort == AlbumSort.RATED || sort == AlbumSort.FAVOURITES)
                         StateBlock(Icons.Default.Album, "No albums on this phone in “${sort.label}”", "Other sorts show every album here.")
                     else StateBlock(Icons.Default.Album, "No music on this phone yet", "Albums you play or prefer offline show here.")
+                }
+                albums.isEmpty() && sort == AlbumSort.FAVOURITES -> item(key = "empty", span = full) {
+                    StateBlock(Icons.Outlined.FavoriteBorder, "No favourites yet", "Add an album from its menu.")
                 }
                 albums.isEmpty() -> item(key = "empty", span = full) { StateBlock(Icons.Default.Album, "No albums", "Navidrome hasn't indexed any albums yet.") }
                 sections.isEmpty() -> items(albums, key = { it.id }, contentType = { "album" }) { album ->

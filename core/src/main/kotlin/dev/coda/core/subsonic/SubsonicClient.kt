@@ -116,6 +116,12 @@ class SubsonicClient(
         checkedResponse("setRating", listOf("id" to id, "rating" to rating.toString()))
     }
 
+    /** BP-U-50: a favourite is the server's star on the album ([on]: set it, else remove it). */
+    suspend fun setFavourite(albumId: String, on: Boolean) {
+        require(albumId.isNotBlank())
+        checkedResponse(if (on) "star" else "unstar", listOf("albumId" to albumId), formPost = true)
+    }
+
     /** Preserve queue order and duplicate songs; form POST avoids URL length limits. */
     suspend fun createPlaylist(name: String, songIds: List<String>): Playlist {
         require(name.isNotBlank() && songIds.isNotEmpty() && songIds.none { it.isBlank() })

@@ -50,9 +50,11 @@ class OfflineCatalogue(
      * play of one of their tracks here ([played], wall-clock ms: the phone's play dates). [artistIds]: every artist
      * with an album or a track here (album artists and the cached songs' artists), read once per shelf for Search.
      * [albumArtistIds]: the same per album on the shelf, so [completeOnly] keeps only the artists of the albums that stay.
+     * [favourites]: the ids of the last known favourites, in their order (BP-U-53); some may not be on the phone.
      */
     data class Shelf(val albums: List<Album>, val counts: Map<String, Count>, val played: Map<String, Long> = emptyMap(),
-        val artistIds: Set<String> = emptySet(), val albumArtistIds: Map<String, Set<String>> = emptyMap()) {
+        val artistIds: Set<String> = emptySet(), val albumArtistIds: Map<String, Set<String>> = emptyMap(),
+        val favourites: List<String> = emptyList()) {
         /**
          * The Albums tab in [type]'s order; Random is shuffled with [random]. Recently Played: the albums played on
          * this phone by its own play dates, each carrying that date as [Album.played] so the sections read it too.
@@ -60,6 +62,7 @@ class OfflineCatalogue(
         fun ordered(type: AlbumListType, random: kotlin.random.Random = kotlin.random.Random, locale: Locale = Locale.getDefault()) = when (type) {
             AlbumListType.RANDOM -> albums.shuffled(random)
             AlbumListType.RECENTLY_PLAYED -> recentlyPlayed(Int.MAX_VALUE).map { it.copy(played = java.time.Instant.ofEpochMilli(played.getValue(it.id)).toString()) }
+            AlbumListType.FAVOURITES -> albums.associateBy { it.id }.let { here -> favourites.mapNotNull(here::get) }
             else -> AlbumOrder.derive(type, albums, locale)
         }
         /** Home's and the Artists tab's Recently Played offline: the albums played on this phone, latest first. */
@@ -76,13 +79,14 @@ class OfflineCatalogue(
         fun completeOnly(): Shelf {
             val keep = counts.filterValues { it.complete }
             val artists = albumArtistIds.filterKeys { it in keep }
-            return Shelf(albums.filter { it.id in keep }, keep, played.filterKeys { it in keep }, artists.values.flatten().toSet(), artists)
+            return Shelf(albums.filter { it.id in keep }, keep, played.filterKeys { it in keep }, artists.values.flatten().toSet(), artists, favourites)
         }
     }
 
     /** [playedAt]: song id to its last play on the phone (wall clock), for [Shelf.played]. */
     suspend fun shelf(onPhone: Set<String>, playedAt: Map<String, Long> = emptyMap()): Shelf =
         store.use(Shelf(emptyList(), emptyMap())) { db -> shelf(db, onPhone, playedAt) }
+            .copy(favourites = store.snapshots.favourites().orEmpty().map { it.id })
 
     /** Album artists of the albums on the phone, each with the number of its own albums here. */
     suspend fun artists(onPhone: Set<String>): List<Artist> = artists(shelf(onPhone))

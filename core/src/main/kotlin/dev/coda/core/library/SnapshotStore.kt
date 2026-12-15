@@ -18,6 +18,7 @@ data class HomeShelves(
 @Serializable internal data class ArtistSnapshot(val artist: Artist, val albums: List<Album>)
 @Serializable internal data class ArtistsSnapshot(val artists: List<Artist>)
 @Serializable internal data class AlbumsSnapshot(val allAlbums: List<Album>)
+@Serializable internal data class FavouritesSnapshot(val favouriteAlbums: List<Album>)
 @Serializable internal data class PlaylistsSnapshot(val allPlaylists: List<Playlist>)
 @Serializable internal data class PlaylistSnapshot(val playlist: Playlist, val entries: List<Song>)
 
@@ -74,6 +75,9 @@ class SnapshotStore(private val pages: PageStore) {
         return if (saved == null && pinned.isEmpty()) null else (saved.orEmpty() + pinned).distinctBy { it.id }
     }
     suspend fun putAlbums(albums: List<Album>) = write("albums", AlbumsSnapshot(albums))
+    /** Every favourite album, newest first, as last known (BP-U-53); null when never loaded. */
+    suspend fun favourites(): List<Album>? = read<FavouritesSnapshot>("favourites")?.favouriteAlbums
+    suspend fun putFavourites(albums: List<Album>) = write("favourites", FavouritesSnapshot(albums))
     suspend fun playlists(): List<Playlist>? {
         val saved = read<PlaylistsSnapshot>("playlists")?.allPlaylists
         val pinned = pinnedPages<PlaylistSnapshot>().map { it.playlist }
@@ -118,6 +122,7 @@ class SnapshotStore(private val pages: PageStore) {
                 runCatching { json.decodeFromString<ArtistSnapshot>(text) }.getOrNull()?.let { add(it.artist); addAll(it.albums); return@forEach }
                 runCatching { json.decodeFromString<ArtistsSnapshot>(text) }.getOrNull()?.let { addAll(it.artists); return@forEach }
                 runCatching { json.decodeFromString<AlbumsSnapshot>(text) }.getOrNull()?.let { addAll(it.allAlbums); return@forEach }
+                runCatching { json.decodeFromString<FavouritesSnapshot>(text) }.getOrNull()?.let { addAll(it.favouriteAlbums); return@forEach }
                 runCatching { json.decodeFromString<PlaylistSnapshot>(text) }.getOrNull()?.let { addAll(it.entries); return@forEach }
                 runCatching { json.decodeFromString<PlaylistsSnapshot>(text) }.getOrNull()?.let { return@forEach }
                 runCatching { json.decodeFromString<HomeShelves>(text) }.getOrNull()?.let {

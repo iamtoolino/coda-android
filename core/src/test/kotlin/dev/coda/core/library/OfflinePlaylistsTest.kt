@@ -170,6 +170,7 @@ class OfflinePlaylistsTest {
         val protected = runBlocking { store.use(emptySet<String>()) { CatalogueCollector.protectedPages(it) } }
         assertTrue("playlist/k" in protected)
         assertFalse("playlist/other" in protected)
+        assertTrue("BP-U-53: the favourites are the offline shelf", "favourites" in protected)
     }
 
     @Test fun thePlaylistPageListsEveryMemberAndOpensByIdAsAPartialAlbum() {

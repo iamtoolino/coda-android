@@ -37,6 +37,15 @@
 | BP-U-34 | If a refresh fails while a list is on screen, the list stays and Coda tries again later without a message. |
 | BP-U-32 | Cached content stays visible while it refreshes. |
 
+## Favourites
+
+| ID | Rule |
+|---|---|
+| BP-U-50 | A favourite is an album with a heart on the server (a "star" in the Subsonic API). Coda shows it as a heart. Favourites and ratings don't affect each other. |
+| BP-U-51 | Favourites are listed by the time they were marked, newest first. |
+| BP-U-52 | The album menu has a Favourite switch. It changes at once and goes back with a message if the server refuses. |
+| BP-U-53 | Offline, favourites on the phone are listed, and the switch is disabled. |
+
 ## Android Auto
 
 | ID | Rule |

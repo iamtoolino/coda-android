@@ -45,4 +45,22 @@ class AlbumOrderTest {
         }
         assertEquals(albums, AlbumOrder.derive(AlbumListType.RANDOM, albums))
     }
+
+    /** BP-U-51: by the time they were marked, whatever order and time zone the server answers in; without a time, last. */
+    @Test fun favouritesAreNewestFirst() {
+        val listed = listOf(Album("x", "X"), Album("old", "Old", starred = "2026-01-01T00:00:00Z"), Album("y", "Y", starred = "garbage"),
+            Album("new", "New", starred = "2026-03-01T12:00:00+02:00"), Album("mid", "Mid", starred = "2026-03-01T09:00:00Z"))
+        assertEquals(listOf("new", "mid", "old", "x", "y"), AlbumOrder.favourites(listed).map { it.id })
+        assertEquals(listOf("new", "mid", "old", "y"), AlbumOrder.derive(AlbumListType.FAVOURITES, listed).map { it.id })
+    }
+
+    /** The order needs the whole list, so every page is read; a server that ignores the offset ends it. */
+    @Test fun allFavouritesReadsEveryPage() = kotlinx.coroutines.runBlocking {
+        val all = (0 until 1200).map { Album("a$it", "A$it", starred = Instant.EPOCH.plusSeconds(it.toLong()).toString()) }
+        val offsets = mutableListOf<Int>()
+        val list = allFavourites { size, offset -> offsets += offset; dev.coda.core.subsonic.AlbumListPage(all.drop(offset).take(size), null) }
+        assertEquals(listOf(0, 500, 1000), offsets)
+        assertEquals(all.reversed().map { it.id }, list.map { it.id })
+        assertEquals(500, allFavourites { size, _ -> dev.coda.core.subsonic.AlbumListPage(all.take(size), null) }.size)
+    }
 }

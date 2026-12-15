@@ -381,6 +381,8 @@ class CatalogueCollector(
                 c.albumRefs().forEach { a -> add("album/${a.id}"); decodeIds(a.artistIds).forEach { add("artist/$it") } }
                 c.playlists().forEach { if ("playlist/${it.id}" in kept) add("playlist/${it.id}") }
                 add("artists")
+                // What's offline in Favourites (OfflineCatalogue.shelf).
+                add("favourites")
             }
         }
 

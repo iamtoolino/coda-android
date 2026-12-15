@@ -47,6 +47,9 @@ class PhoneTreeSource(
         return AlbumListPage(all.drop(offset.coerceAtLeast(0)).take(size.coerceAtLeast(0)), all.size)
     }
 
+    /** In the saved list's order: the catalogue's own albums may not know yet when they were marked. */
+    override suspend fun favourites() = shelf().ordered(AlbumListType.FAVOURITES)
+
     override suspend fun getArtists() = catalogue.artists(shelf())
 
     override suspend fun getArtist(id: String): ArtistPage = catalogue.artist(id, shelf())?.first ?: throw SubsonicError.NotFound()

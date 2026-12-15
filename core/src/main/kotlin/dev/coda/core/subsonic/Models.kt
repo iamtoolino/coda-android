@@ -37,6 +37,8 @@ data class Album(
     val sortName: String? = null,
     /** OpenSubsonic: when the album was last played (ISO 8601), for the Recently Played sections. */
     val played: String? = null,
+    /** When the album became a favourite (ISO 8601; BP-U-50), null when it isn't one. */
+    val starred: String? = null,
 ) {
     val artistName: String get() = displayArtist?.nonEmpty() ?: artist.orEmpty()
     /**
@@ -132,7 +134,7 @@ data class AlbumListPage(val albums: List<Album>, val totalCount: Int?)
 
 /** Home query semantics from macOS AlbumCollectionKind. */
 enum class AlbumListType(val apiValue: String) {
-    NEWEST("newest"), RECENT_RELEASES("byYear"), RECENTLY_PLAYED("recent"), ALPHABETICAL("alphabeticalByName"), MOST_PLAYED("frequent"), TOP_RATED("highest"), RANDOM("random")
+    NEWEST("newest"), RECENT_RELEASES("byYear"), RECENTLY_PLAYED("recent"), ALPHABETICAL("alphabeticalByName"), MOST_PLAYED("frequent"), TOP_RATED("highest"), FAVOURITES("starred"), RANDOM("random")
 }
 
 @Serializable

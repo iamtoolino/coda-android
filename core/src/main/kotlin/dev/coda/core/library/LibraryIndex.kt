@@ -277,8 +277,16 @@ object AlbumOrder {
             .sortedWith(compareByDescending<Keyed<String>> { it.album.playCount ?: 0 }.thenBy { it.key }.thenBy { it.album.id }).map { it.album }
         AlbumListType.TOP_RATED -> library.filter { (it.userRating ?: 0) > 0 }.map { Keyed(it, it.name.lowercase()) }
             .sortedWith(compareByDescending<Keyed<String>> { it.album.userRating ?: 0 }.thenBy { it.key }.thenBy { it.album.id }).map { it.album }
+        AlbumListType.FAVOURITES -> favourites(library.filter { it.starred != null })
         AlbumListType.RANDOM -> library
     }
+
+    /**
+     * BP-U-51: a server's favourites by the time they were marked, newest first, whatever order it lists them in. Those
+     * without a time keep the server's order, after the others.
+     */
+    fun favourites(albums: List<Album>): List<Album> = albums.map { Keyed(it, instant(it.starred)) }
+        .sortedWith(compareByDescending<Keyed<Instant?>, Instant?>(nullsFirst()) { it.key }).map { it.album }
 
     private class Keyed<K>(val album: Album, val key: K)
 

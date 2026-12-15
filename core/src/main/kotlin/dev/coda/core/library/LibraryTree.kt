@@ -34,6 +34,8 @@ data class PlaybackRequest(
  */
 interface TreeSource {
     suspend fun getAlbumList2(size: Int, offset: Int, type: AlbumListType): AlbumListPage
+    /** Every favourite album, in the app's order (BP-U-51). */
+    suspend fun favourites(): List<Album> = allFavourites { size, offset -> getAlbumList2(size, offset, AlbumListType.FAVOURITES) }
     suspend fun getArtists(): List<Artist>
     suspend fun getArtist(id: String): ArtistPage
     suspend fun getAlbum(id: String): AlbumPage
@@ -49,6 +51,21 @@ interface TreeSource {
 
 internal fun songsLine(n: Int) = if (n == 1) "1 song" else "$n songs"
 
+/** Every favourite album, in the app's order ([AlbumOrder.favourites]: it needs the whole list). [page]: size, offset. */
+suspend fun allFavourites(page: suspend (size: Int, offset: Int) -> AlbumListPage): List<Album> {
+    val all = LinkedHashMap<String, Album>()
+    var offset = 0
+    while (true) {
+        val albums = page(LibraryTree.MAX_PAGE_SIZE, offset).albums
+        val before = all.size
+        albums.forEach { all.putIfAbsent(it.id, it) }
+        // A short page is the last one; a server that ignores the offset answers nothing new.
+        if (albums.size < LibraryTree.MAX_PAGE_SIZE || all.size == before) break
+        offset += albums.size
+    }
+    return AlbumOrder.favourites(all.values.toList())
+}
+
 fun SubsonicClient.treeSource(): TreeSource = object : TreeSource {
     override suspend fun getAlbumList2(size: Int, offset: Int, type: AlbumListType) = this@treeSource.getAlbumList2(size, offset, type)
     override suspend fun getArtists() = this@treeSource.getArtists()
@@ -61,7 +78,7 @@ fun SubsonicClient.treeSource(): TreeSource = object : TreeSource {
         this@treeSource.search3(query, artistCount, albumCount, songCount)
 }
 
-/** Architecture §13. IDs: `home`, `home/{newest,byYear,recent,continue}`, `albums`, `artists`, `playlists`,
+/** Architecture §13. IDs: `home`, `home/{recent,continue,newest,favourites}`, `albums`, `artists`, `playlists`,
  * `artist/{id}`, `album/{id}`, `playlist/{id}`, `track/{songId}@album/{albumId}`, `track/{songId}@playlist/{id}`,
  * `continue/{albumId}@{resumeSongId}`. */
 class LibraryTree(
@@ -84,7 +101,7 @@ class LibraryTree(
         const val ARTISTS = "artists"
         const val PLAYLISTS = "playlists"
         private const val NEWEST = "home/newest"
-        private const val BY_YEAR = "home/byYear"
+        private const val FAVOURITES = "home/favourites"
         private const val RECENT = "home/recent"
         private const val CONTINUE = "home/continue"
         const val MAX_PAGE_SIZE = 500
@@ -116,16 +133,15 @@ class LibraryTree(
             folder(ARTISTS, "Artists", LibraryNode.ChildStyle.LIST),
             folder(PLAYLISTS, "Playlists", LibraryNode.ChildStyle.GRID),
         )
-        /** macOS order, minus the handoff card. */
+        /** Continue Listening is a shelf of its own here: a tap on it resumes at once. */
         val homeShelves = listOf(
-            folder(NEWEST, "Recently Added", LibraryNode.ChildStyle.GRID),
-            folder(BY_YEAR, "Recent Releases", LibraryNode.ChildStyle.GRID),
             folder(RECENT, "Recently Played", LibraryNode.ChildStyle.GRID),
             folder(CONTINUE, "Continue Listening", LibraryNode.ChildStyle.GRID),
+            folder(NEWEST, "Recently Added", LibraryNode.ChildStyle.GRID),
+            folder(FAVOURITES, "Favourites", LibraryNode.ChildStyle.GRID),
             folder(PLAYLISTS, "Playlists", LibraryNode.ChildStyle.GRID),
         )
-        private val shelfTypes = mapOf(NEWEST to AlbumListType.NEWEST, BY_YEAR to AlbumListType.RECENT_RELEASES,
-            RECENT to AlbumListType.RECENTLY_PLAYED)
+        private val shelfTypes = mapOf(NEWEST to AlbumListType.NEWEST, RECENT to AlbumListType.RECENTLY_PLAYED)
 
         private fun page(list: List<LibraryNode>, page: Int, pageSize: Int): List<LibraryNode> {
             val size = pageSize.coerceAtLeast(1)
@@ -216,6 +232,7 @@ class LibraryTree(
             id == ROOT -> tabs
             id == HOME -> if (client.continueListening) homeShelves else homeShelves.filter { it.id != CONTINUE }
             id == CONTINUE -> albumResumeItems(client.getBookmarks(), CONTINUE_LIMIT).map(::resumeNode)
+            id == FAVOURITES -> client.favourites().map(::albumNode)
             id == PLAYLISTS -> client.getPlaylists().map(::playlistNode)
             id.startsWith("artist/") -> client.getArtist(id.removePrefix("artist/")).albums.map(::albumNode)
             id.startsWith("album/") -> client.getAlbum(id.removePrefix("album/")).songs.map { trackNode(it, id) }

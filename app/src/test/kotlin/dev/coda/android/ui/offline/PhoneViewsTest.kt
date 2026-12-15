@@ -43,6 +43,19 @@ class PhoneViewsTest {
         assertTrue(way.fromPhone)
     }
 
+    /** Albums and its Favourites sort have a model each: the one shown decides when its live list is in. */
+    @Test fun theWayBackWaitsForTheShownModelsOwnAnswer() {
+        val way = WayBack(phone = true)
+        way.update(phone = false, answers = 5, source = "albums")
+        way.update(phone = false, answers = 1, source = "favourites")
+        assertTrue(way.fromPhone)
+        way.update(phone = false, answers = 5, source = "albums")
+        assertTrue("its answers are from before the outage", way.fromPhone)
+        way.update(phone = false, answers = 1, source = "favourites")
+        way.update(phone = false, answers = 2, source = "favourites")
+        assertFalse(way.fromPhone)
+    }
+
     @Test fun aLiveAnswerThatFailsWithTheServerAnsweringEndsTheUpdating() {
         val back = FailedBack()
         // The failure from before the way back (server unreachable) doesn't count: no live request yet.

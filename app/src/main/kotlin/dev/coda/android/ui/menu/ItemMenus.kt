@@ -5,7 +5,7 @@ package dev.coda.android.ui.menu
  * album, track, playlist and artist opens the same sheet with the same entries, names, order and icons from every
  * screen; a screen only passes its context, which can hide an entry or add one at the end.
  *
- * Shared order: album rating (stars row, albums only) → play actions → Add to playlist / Keep offline → Go to album /
+ * Shared order: album rating (stars row, albums only) → play actions → Favourite (albums only) / Add to playlist / Keep offline → Go to album /
  * artist → edit, destructive entries last. "Sheet: Grouped buttons": the first play actions (at most three, only ones
  * that start or queue playback) form the button row; the first is the filled main action.
  */
@@ -17,6 +17,7 @@ enum class MenuAction(val label: String, val tag: String) {
     PLAY_NEXT("Play next", "menuPlayNext"),
     ADD_TO_QUEUE("Add to queue", "menuAddToQueue"),
     ADD_TO_PLAYLIST("Add to playlist…", "menuAddToPlaylist"),
+    FAVOURITE("Favourite", "menuFavourite"),
     KEEP_OFFLINE("Prefer offline", "menuKeepOffline"),
     GO_TO_ALBUM("Go to album", "menuGoToAlbum"),
     GO_TO_ARTIST("Go to artist", "menuGoToArtist"),
@@ -59,7 +60,7 @@ object ItemMenus {
         buttons = listOf(MenuAction.PLAY, MenuAction.PLAY_NEXT, MenuAction.ADD_TO_QUEUE),
         groups = listOf(
             if (resumable) listOf(MenuAction.RESUME, MenuAction.APPEND_REMAINING) else emptyList(),
-            listOfNotNull(MenuAction.ADD_TO_PLAYLIST, MenuAction.KEEP_OFFLINE.takeIf { KEEP_OFFLINE_IN_MENUS }),
+            listOfNotNull(MenuAction.FAVOURITE, MenuAction.ADD_TO_PLAYLIST, MenuAction.KEEP_OFFLINE.takeIf { KEEP_OFFLINE_IN_MENUS }),
             listOfNotNull(MenuAction.GO_TO_ARTIST.takeUnless { context.onArtistPage || context.compilation }),
         ).filter { it.isNotEmpty() })
 

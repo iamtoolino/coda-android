@@ -27,6 +27,7 @@ These five define the product and aren't traded against other goals.
 | REQ-LIB-4 | Search artists, albums and songs. |
 | REQ-LIB-5 | Rate albums. Tracks are not rated. |
 | REQ-LIB-6 | Create, rename and delete playlists, and add or remove their songs. |
+| REQ-LIB-7 | Mark albums as favourites, and find them in Albums and in Android Auto. Songs and artists have no favourites. |
 | REQ-PLAY-1 | The queue is visible and editable: reorder, remove, play next, add to the end, clear, and save as a playlist. It is grouped by album. |
 | REQ-PLAY-2 | Stream the original file and seek in it. Use a smaller format on mobile data where that saves data ([BP-S-1](rules/storage.md)). |
 | REQ-PLAY-3 | ReplayGain can be on or off. Coda chooses album or track gain itself. |
