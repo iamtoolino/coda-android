@@ -6,7 +6,6 @@ import org.junit.Test
 class BackgroundWorkPolicyTest {
     @Test fun pausedWithoutUiPollsNothing() {
         assertNull(BackgroundWorkPolicy.positionSampleMs(playing = false, uiVisible = false))
-        assertNull(BackgroundWorkPolicy.probePollMs(waiting = false))
         assertNull(BackgroundWorkPolicy.extrasPollMs(uiVisible = false))
         assertNull(BackgroundWorkPolicy.waveformPollMs(uiVisible = false))
         assertEquals(30_000L, BackgroundWorkPolicy.readAheadIdleMs(uiVisible = false))
@@ -27,7 +26,6 @@ class BackgroundWorkPolicyTest {
         assertNull("screen off while the UI is still started (lifecycle lag): no decode", BackgroundWorkPolicy.waveformPollMs(uiVisible = true, screenOn = false))
         assertNull(BackgroundWorkPolicy.waveformPollMs(uiVisible = false, screenOn = true))
         assertEquals(1_000L, BackgroundWorkPolicy.readAheadIdleMs(uiVisible = true))
-        assertEquals(200L, BackgroundWorkPolicy.probePollMs(waiting = true))
     }
 
     @Test fun bat2QuietIsScreenOffAndPlayingOnly() {

@@ -599,17 +599,21 @@ class ExoAudioEngine(
         val item = current() ?: return null
         val format = player.audioFormat
         val occurrence = item.occurrence
+        // The player's format is the audio renderer's input, which near a gapless transition is already the successor's
+        // (an Opus copy after an original): it counts only when it is this item's.
+        val own = audio.mimeTypes[occurrence]
+        val shown = format?.takeIf { AudioDetailsFormat.isItemsFormat(own, it.sampleMimeType) }
         return EngineDetails(
-            containerMime = format?.containerMimeType, codecMime = format?.sampleMimeType ?: audio.mimeTypes[occurrence],
-            bitrate = format?.bitrate?.takeIf { it > 0 }, sampleRate = format?.sampleRate?.takeIf { it > 0 },
-            channels = format?.channelCount?.takeIf { it > 0 },
-            pcmEncodingBits = when (format?.pcmEncoding) {
+            containerMime = shown?.containerMimeType, codecMime = own,
+            bitrate = shown?.bitrate?.takeIf { it > 0 }, sampleRate = shown?.sampleRate?.takeIf { it > 0 },
+            channels = shown?.channelCount?.takeIf { it > 0 },
+            pcmEncodingBits = when (shown?.pcmEncoding) {
                 C.ENCODING_PCM_8BIT -> 8; C.ENCODING_PCM_16BIT -> 16; C.ENCODING_PCM_24BIT -> 24
                 C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32; else -> null
             },
             decoderName = decoderName,
-            encoderDelayFrames = audio.encoderDelayFrames[occurrence] ?: format?.encoderDelay ?: 0,
-            encoderPaddingFrames = format?.encoderPadding ?: 0,
+            encoderDelayFrames = audio.encoderDelayFrames[occurrence] ?: shown?.encoderDelay ?: 0,
+            encoderPaddingFrames = shown?.encoderPadding ?: 0,
             opusPreSkipFrames = audio.opusPreSkipFrames[occurrence], trimEndFrames = audio.endFrames[occurrence],
             gaplessNextPrepared = player.mediaItemCount > 1,
             bufferedAheadMs = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0),

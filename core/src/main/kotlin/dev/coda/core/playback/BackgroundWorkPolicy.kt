@@ -18,9 +18,6 @@ object BackgroundWorkPolicy {
         else -> null
     }
 
-    /** Connection probe poll: it only acts while a wait is active. */
-    fun probePollMs(waiting: Boolean): Long? = if (waiting) 200 else null
-
     /** Session extras (waiting, format, waveform, cache state): read only by the app's own UI. */
     fun extrasPollMs(uiVisible: Boolean): Long? = if (uiVisible) 250 else null
 

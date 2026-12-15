@@ -58,8 +58,14 @@ class CodaApp : Application() {
     /** The last committed playback colour, restored into [accents] at start so a cold start opens in it. */
     lateinit var playbackAccent: dev.coda.android.artwork.PlaybackAccentStore
         private set
-    @Volatile var trackCache: dev.coda.core.cache.TrackCache? = null
-        private set
+    /**
+     * The current account's music cache, handed out only while it belongs to the session's account and is not retired. The
+     * object itself outlives a sign-out ([keptCache]), so the same account signing in again reuses it; until then nobody
+     * writes a dropped cache or reads another account's copies.
+     */
+    val trackCache: dev.coda.core.cache.TrackCache?
+        get() = keptCache?.takeIf { ::sessions.isInitialized && !it.retired && it.directory.name == accountKeyOf(sessions.state.value) }
+    @Volatile private var keptCache: dev.coda.core.cache.TrackCache? = null
     /** The one music cache's adds, housekeeping and background downloads, per signed-in session. */
     val offlineLibrary = kotlinx.coroutines.flow.MutableStateFlow<dev.coda.android.cache.OfflineLibrary?>(null)
     /** Device tests: a fake free-space source, set before sign-in. */
@@ -134,7 +140,7 @@ class CodaApp : Application() {
         // The old account's playback stopped with its sign-out (SignedOut clears the player); drop its cache and library handles.
         // Its writers (service read-ahead, kept downloads) are fenced before the files go, so none recreates the folder.
         // An instance that is dropped is retired too (a case variant's folder stays): it must not write its index any more.
-        trackCache?.takeIf { it.directory.name != keep.key }?.let { it.retire(); trackCache = null }
+        keptCache?.takeIf { it.directory.name != keep.key }?.let { keptCache = null; it.retire() }
         closeLibraryUnless(keep.key)
         // An unreadable outbox throws now; the accent cleanup below must still run (other accounts' plays are never sent anyway).
         try { scrobbles.coordinator.retainOnly(keep.scrobbleKey) }
@@ -285,8 +291,11 @@ class CodaApp : Application() {
                     val config = session.client.configuration
                     val key = dev.coda.core.cache.TrackCache.serverKey(config.serverUrl, config.username)
                     // Read once; a verified sign-in as another account can null the field meanwhile (keepOnlyInProcess).
-                    val cache = trackCache?.takeIf { it.directory.name == key } ?: run {
-                        trackCache = null
+                    val cache = keptCache?.takeIf { it.directory.name == key && !it.retired } ?: run {
+                        // Dropped first, retired second: a late writer of the other account's cache never recreates its files.
+                        val dropped = keptCache
+                        keptCache = null
+                        dropped?.retire()
                         offlineLibrary.value = null
                         val directory = java.io.File(noBackupFilesDir, "music/$key")
                         // The music storage settings are read off the main thread once, then from memory.
@@ -298,7 +307,7 @@ class CodaApp : Application() {
                         dev.coda.core.cache.TrackCache(directory,
                             dev.coda.core.cache.CacheIndexDb({ android.util.Log.w("CodaCache", it) }, retired = { owner?.retired == true }) { libraryStore(key) },
                             freeSpaceOverride ?: dev.coda.android.cache.AndroidFreeSpace(this@CodaApp, directory),
-                            policy = { cacheSettings.policy.value }, log = { android.util.Log.w("CodaCache", it) }).also { owner = it; trackCache = it }
+                            policy = { cacheSettings.policy.value }, log = { android.util.Log.w("CodaCache", it) }).also { owner = it; keptCache = it }
                     }
                     if (offlineToken != session.token) {
                         val job = kotlinx.coroutines.SupervisorJob(scope.coroutineContext[kotlinx.coroutines.Job])

@@ -7,8 +7,6 @@ import dev.coda.core.playback.FakeAudioEngine
 import dev.coda.core.playback.PlaybackController
 import dev.coda.core.playback.QueueEntry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -27,7 +25,7 @@ import java.util.UUID
  * foreground for its first 10 min (the lock cap). Then it sleeps like a paused wait: no timed probe, no locks (the
  * foreground service stays); only Play, Retry or a real network switch ([NetworkSwitch], as the
  * service wires `NetworkMonitor.switches`) probe it, and a successful probe still resumes playback by itself. Fake clock;
- * the 200 ms poll and the lock driver run as the service runs them.
+ * the probe loop and the lock driver run as the service runs them.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LongAutoResumeWaitTest {
@@ -47,7 +45,7 @@ class LongAutoResumeWaitTest {
             pings += testScheduler.currentTime
             if (!serverUp) throw java.io.IOException("down")
         } }, {}, { testScheduler.currentTime })
-        backgroundScope.launch { while (isActive) { probe.runIfDue(); delay(200) } }
+        backgroundScope.launch { probe.run() }
         controller.replaceQueue(listOf(QueueEntry("remote")), startPositionMs = 1234)
         runCurrent()
         assertTrue(controller.recovery.waiting!!.autoResume)

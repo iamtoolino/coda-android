@@ -11,7 +11,7 @@ object BatteryIds {
     const val NOTIFICATION_UPDATE = 2    // MediaSessionService.onUpdateNotification
     const val SESSION_EXTRAS = 3         // session extras actually sent
     const val EXTRAS_LOOP = 4            // PlaybackService 250 ms extras loop passes
-    const val PROBE_LOOP = 5             // PlaybackService 200 ms connection probe loop passes
+    const val PROBE_LOOP = 5             // connection probe passes (one per due retry; ConnectionProbe.run)
     const val WAVEFORM_LOOP = 6          // PlaybackService 500 ms waveform loop passes
     const val CACHE_CYCLE = 7            // read-ahead worker passes (QueueCacheWorker.cycle)
     const val PREFETCH_BYTES = 8         // bytes the Prefetcher wrote

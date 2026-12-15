@@ -5,8 +5,6 @@ import dev.coda.core.playback.FakeAudioEngine
 import dev.coda.core.playback.PlaybackController
 import dev.coda.core.playback.QueueEntry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -38,7 +36,7 @@ class OfflineLockCapTest {
             pings += testScheduler.currentTime
             if (!online) throw java.io.IOException("offline")
         } }, {}, { testScheduler.currentTime })
-        backgroundScope.launch { while (isActive) { probe.runIfDue(); delay(200) } }
+        backgroundScope.launch { probe.run() }  // the service's own loop
 
         controller.replaceQueue(listOf(QueueEntry("remote")), startPositionMs = 1234)
         runCurrent()
@@ -47,7 +45,8 @@ class OfflineLockCapTest {
         // Fast backoff for the first 10 minutes: probes at 30 s intervals once saturated; locks held to the last ms.
         advanceTimeBy(10 * minute - 1); runCurrent()
         assertEquals(SessionLocks(wake = true, wifi = true), locks)
-        assertTrue(pings.size > 20)
+        // BP-C-9: the loop sleeps to each retry: probes exactly on the backoff steps (1, 2, 4, 8, 16, then 30 s), no extra one.
+        assertEquals(listOf(1_000L, 3_000L, 7_000L, 15_000L) + generateSequence(31_000L) { it + 30_000 }.takeWhile { it < 10 * minute }, pings)
         advanceTimeBy(1); runCurrent()
         assertEquals(SessionLocks(wake = false, wifi = false), locks)
         assertEquals(listOf(0L to SessionLocks(true, true), 10 * minute to SessionLocks(false, false)), lockChanges)
@@ -72,6 +71,25 @@ class OfflineLockCapTest {
         assertTrue(engine.loadCalls.last().playWhenReady)
         // Audible playback holds the locks again.
         assertEquals(SessionLocks(wake = true, wifi = true), locks)
+    }
+
+    @Test fun aPausedWaitGetsNoProbeUntilPlay() = runTest {
+        val controller = PlaybackController(FakeAudioEngine(), networkAvailable = { false }, nowMs = { testScheduler.currentTime })
+        val pings = mutableListOf<Long>()
+        val probe = ConnectionProbe(controller, { ConnectionProbe.Session(UUID.randomUUID()) {
+            pings += testScheduler.currentTime; throw java.io.IOException("offline")
+        } }, {}, { testScheduler.currentTime })
+        backgroundScope.launch { probe.run() }
+        controller.replaceQueue(listOf(QueueEntry("remote")))
+        runCurrent()
+        assertTrue(controller.state.value.waiting!!.scheduled)
+        // BP-C-11: paused before the first retry (due at 1 s): nothing is scheduled, so the loop sleeps with no timer.
+        controller.pause(); runCurrent()
+        advanceTimeBy(10 * minute); runCurrent()
+        assertEquals(emptyList<Long>(), pings)
+        // Play wakes the loop and probes at once.
+        controller.play(); runCurrent()
+        assertEquals(listOf(10 * minute), pings)
     }
 
     @Test fun pausedWaitHoldsNoLocksAndPlayBeforeTheCapKeepsTheOriginalDeadline() = runTest {

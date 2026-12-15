@@ -66,13 +66,10 @@ class PlaybackService : MediaLibraryService() {
     /**
      * An activity of the app is started, i.e. its UI can be on screen (ProcessLifecycleOwner; stops ~700 ms
      * after the last activity, also when the screen turns off). Session extras, fast position samples, the waveform
-     * poll and the 1 s read-ahead poll serve that UI only; without it they stop or slow down.
+     * poll and the 1 s read-ahead poll serve that UI only; without it they stop or slow down. The
+     * app's one flag ([dev.coda.android.cache.TransferGate.visible]).
      */
-    private val uiVisible = kotlinx.coroutines.flow.MutableStateFlow(false)
-    private val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
-        if (event == androidx.lifecycle.Lifecycle.Event.ON_START) { uiVisible.value = true; handoff?.setForeground(true) }
-        if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { uiVisible.value = false; handoff?.setForeground(false) }
-    }
+    private val uiVisible get() = app.transferGate.visible
     // The screen state has one source (QuietPlayback), shared with the scrobbles and the session covers.
     private val screenOn get() = app.quietPlayback.screenOn.value
     // Application scope so exit I/O outlives the service; the coordinator serializes it with its own writes.
@@ -119,7 +116,6 @@ class PlaybackService : MediaLibraryService() {
         setForegroundServiceTimeoutMs(BackgroundWorkPolicy.DEEP_SLEEP_GRACE_MS)
         dev.coda.android.diag.BatteryLog.event(dev.coda.android.diag.BatteryIds.EV_SERVICE_CREATE)
         val monitor = app.network
-        uiVisible.value = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         val engine = PlaybackDependencies.newEngine(this)
         scope.launch { uiVisible.collect { engine.setFastPositionSamples(it) } }
         val controller = PlaybackController(engine,
@@ -204,18 +200,7 @@ class PlaybackService : MediaLibraryService() {
                 ConnectionProbe.Session(session.token) { session.client.ping() } } },
             unauthorized = { token -> app.sessions.unauthorized(token) },
             nowMs = { android.os.SystemClock.elapsedRealtime() })
-        // The probe only acts while a wait is active (no 5/s poll otherwise). Not collectLatest: a state change
-        // inside runIfDue (stop on Unauthorized) must not cancel the sign-out that follows it.
-        scope.launch {
-            while (isActive) {
-                // A paused wait has no probe scheduled (Play, Retry or a network switch schedules one).
-                if (BackgroundWorkPolicy.probePollMs(controller.state.value.waiting?.scheduled == true) == null)
-                    controller.state.first { it.waiting?.scheduled == true }
-                dev.coda.android.diag.BatteryLog.count(dev.coda.android.diag.BatteryIds.PROBE_LOOP)
-                probe.runIfDue()
-                delay(BackgroundWorkPolicy.probePollMs(true)!!)
-            }
-        }
+        scope.launch { probe.run() }
         // The read-ahead worker wakes on what changes its window instead of polling every second without a UI.
         scope.launch {
             var queue: List<QueueEntry>? = null
@@ -367,7 +352,7 @@ class PlaybackService : MediaLibraryService() {
                             // Batched scrobbles go out right behind each queue save (the radio is up anyway).
                             onSaved = { app.scrobbles.coordinator.flushBatch() }, serverGate = app.serverGate,
                             loadLocal = { withContext(Dispatchers.IO) { ownQueue.read() } }).also { coordinator ->
-                                coordinator.setForeground(androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
+                                coordinator.setForeground(uiVisible.value)
                                 offers = scope.launch { coordinator.offer.collect {
                                     app.handoffKeepsMine.value = it?.handoffIdentity?.takeIf(coordinator::offerKeepsMine)
                                     app.handoffOffer.value = it
@@ -385,7 +370,7 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
-        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(lifecycleObserver)
+        scope.launch { uiVisible.collect { handoff?.setForeground(it) } }
         // While a call (a transient focus loss) will resume playback, Media3 keeps its default foreground timeout
         // (10 min, as before BAT-6) instead of the 1 min one, and deep sleep waits; set before the suspension is published.
         guard = AudioSessionGuard(this, controller, scope) { pending ->
@@ -500,7 +485,6 @@ class PlaybackService : MediaLibraryService() {
         AudioDetailsHub.provider = null
         saveOnExit()
         handoff?.close(); app.handoffOffer.value = null; app.handoffKeepsMine.value = null
-        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycleObserver)
         guard?.release(); scope.cancel()
         app.playbackActive.value = false
         session?.let { it.release(); it.player.release() }
