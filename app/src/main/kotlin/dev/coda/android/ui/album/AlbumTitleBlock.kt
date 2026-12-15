@@ -13,6 +13,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import kotlin.math.roundToInt
+import dev.coda.android.ui.common.hiddenWhen
 import dev.coda.android.ui.common.ratingSemantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -144,7 +145,7 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
             val linked = artistTarget != null && detail.isCompilation != true
             val up = artistHitUp(artistLine, artistTop)
             Box(Modifier.offset(y = artistTop - up).height(up + artistLine + share).widthIn(min = MinTouch)
-                .then(if (covered.artist) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier)
+                .hiddenWhen(covered.artist)
                 .semantics { traversalIndex = 1f }
                 .clickable(enabled = linked, role = Role.Button) { artistTarget?.let(artist) }.testTag("albumArtist")) {
                 Text(detail.artistName, Modifier.padding(top = up).requiredHeight(artistLine), color = accent.text, fontSize = 16.sp, lineHeight = ArtistLineSp.sp,

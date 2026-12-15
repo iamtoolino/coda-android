@@ -19,6 +19,8 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 class Session(val client: SubsonicClient, val token: UUID = UUID.randomUUID()) {
+    /** The hashed server + user key, computed once (the music cache is looked up with it on every frame of Now Playing). */
+    val accountKey: String by lazy { dev.coda.core.cache.TrackCache.serverKey(client.configuration.serverUrl, client.configuration.username) }
     /** Album pages shared by the background readers (album resume, offline catalogue) of this session. */
     // elapsedRealtime keeps counting while the phone sleeps (nanoTime stops), so a page is never reused across a night.
     val recentAlbums = dev.coda.core.subsonic.RecentAlbumPages(client::getAlbum, nowMs = android.os.SystemClock::elapsedRealtime)

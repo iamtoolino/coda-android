@@ -69,8 +69,8 @@ internal fun NowPlaying(
     bottomPadding: androidx.compose.ui.unit.Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
     /** Open and close over the playing album's own page (spec M3) instead of the mini player; null: the normal transform. */
     inPlace: InPlace? = null,
-    /** The measured mini row's left and right edges in root px (its cover is where the sleeve opens from); null until measured: the unfolded dock's 8 dp insets. */
-    miniSpan: ClosedFloatingPointRange<Float>? = null,
+    /** The measured mini row's left and right edges in root px (its cover is where the sleeve opens from); null until measured: the unfolded dock's 8 dp insets. Read while drawing. */
+    miniSpan: () -> ClosedFloatingPointRange<Float>? = { null },
 ) {
     val metadata = controller.mediaMetadata
     val app = LocalContext.current.applicationContext as dev.coda.android.CodaApp
@@ -111,7 +111,7 @@ internal fun NowPlaying(
                     alpha = (p / .3f).coerceIn(0f, 1f)
                 } else {
                     // ADR-013: from the mini player's cover (its rect and corner) to the full-bleed sleeve (laid out at 0, 0, no corner).
-                    val span = miniSpan ?: 8.dp.toPx()..(width - 8.dp).toPx()
+                    val span = miniSpan() ?: 8.dp.toPx()..(width - 8.dp).toPx()
                     val from = miniCoverRect(span, miniTop.toPx(), layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl, MiniCoverInset.toPx(), MiniCoverSize.toPx())
                     val m = sleeveMorph(from, MiniCoverRadius.toPx(), width.toPx(), sleeve.toPx(), expansion())
                     scaleX = m.scaleX; scaleY = m.scaleY; translationX = m.translationX; translationY = m.translationY
@@ -119,7 +119,7 @@ internal fun NowPlaying(
                     shape = androidx.compose.foundation.shape.GenericShape { box, _ ->
                         addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(0f, 0f, box.width, box.height), radius))
                     }
-                    clip = true
+                    clip = m.radiusX > 0f
                 }
             }) {
             val latestRevision = rememberUpdatedState(revision)

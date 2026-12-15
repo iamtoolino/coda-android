@@ -68,6 +68,8 @@ class CodaApp : Application() {
     val trackCache: dev.coda.core.cache.TrackCache?
         get() = keptCache?.takeIf { ::sessions.isInitialized && !it.retired && it.directory.name == accountKeyOf(sessions.state.value) }
     @Volatile private var keptCache: dev.coda.core.cache.TrackCache? = null
+    /** Guards replacing [keptCache]: the session collector and a verified sign-in both do it on IO. */
+    private val cacheSwap = Any()
     /** The one music cache's adds, housekeeping and background downloads, per signed-in session. */
     val offlineLibrary = kotlinx.coroutines.flow.MutableStateFlow<dev.coda.android.cache.OfflineLibrary?>(null)
     /** Device tests: a fake free-space source, set before sign-in. */
@@ -142,7 +144,7 @@ class CodaApp : Application() {
         // The old account's playback stopped with its sign-out (SignedOut clears the player); drop its cache and library handles.
         // Its writers (service read-ahead, kept downloads) are fenced before the files go, so none recreates the folder.
         // An instance that is dropped is retired too (a case variant's folder stays): it must not write its index any more.
-        keptCache?.takeIf { it.directory.name != keep.key }?.let { keptCache = null; it.retire() }
+        synchronized(cacheSwap) { keptCache?.takeIf { it.directory.name != keep.key }?.let { keptCache = null; it.retire() } }
         closeLibraryUnless(keep.key)
         // An unreadable outbox throws now; the accent cleanup below must still run (other accounts' plays are never sent anyway).
         try { scrobbles.coordinator.retainOnly(keep.scrobbleKey) }
@@ -158,7 +160,7 @@ class CodaApp : Application() {
     private suspend fun keepOnlyAccountOf(session: dev.coda.android.session.Session) = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val config = session.client.configuration
         // Never delete this account's own folders: the same user typed in another letter case (Navidrome ignores case).
-        val key = dev.coda.core.cache.TrackCache.serverKey(config.serverUrl, config.username)
+        val key = session.accountKey
         val folded = dev.coda.core.cache.TrackCache.serverKey(config.serverUrl, config.username.lowercase())
         val same = setOf(folded) - key
         val keep = dev.coda.core.cache.AccountStorage.Keep(key,
@@ -289,14 +291,11 @@ class CodaApp : Application() {
                     }
                 }
                 if (session != null) kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    val config = session.client.configuration
-                    val key = dev.coda.core.cache.TrackCache.serverKey(config.serverUrl, config.username)
+                    val key = session.accountKey
                     // Read once; a verified sign-in as another account can null the field meanwhile (keepOnlyInProcess).
                     val cache = keptCache?.takeIf { it.directory.name == key && !it.retired } ?: run {
                         // Dropped first, retired second: a late writer of the other account's cache never recreates its files.
-                        val dropped = keptCache
-                        keptCache = null
-                        dropped?.retire()
+                        synchronized(cacheSwap) { keptCache.also { keptCache = null } }?.retire()
                         offlineLibrary.value = null
                         val directory = java.io.File(noBackupFilesDir, "music/$key")
                         // The music storage settings are read off the main thread once, then from memory.
@@ -308,9 +307,13 @@ class CodaApp : Application() {
                         dev.coda.core.cache.TrackCache(directory,
                             dev.coda.core.cache.CacheIndexDb({ android.util.Log.w("CodaCache", it) }, retired = { owner?.retired == true }) { libraryStore(key) },
                             freeSpaceOverride ?: dev.coda.android.cache.AndroidFreeSpace(this@CodaApp, directory),
-                            policy = { cacheSettings.policy.value }, log = { android.util.Log.w("CodaCache", it) }).also { owner = it; keptCache = it }
+                            policy = { cacheSettings.policy.value }, log = { android.util.Log.w("CodaCache", it) }).also { owner = it }
+                            .also { made ->
+                                // Signed out meanwhile, maybe with another account's sign-in wiping this one: not kept, writes nothing.
+                                synchronized(cacheSwap) { if (sessions.isCurrent(session.token)) keptCache = made else made.retire() }
+                            }
                     }
-                    if (offlineToken != session.token) {
+                    if (offlineToken != session.token && !cache.retired) {
                         val job = kotlinx.coroutines.SupervisorJob(scope.coroutineContext[kotlinx.coroutines.Job])
                         offlineJob = job
                         offlineToken = session.token
@@ -413,14 +416,10 @@ class CodaApp : Application() {
     }
 
     /** The hashed server + user key of a signed-in (or needs-login) state, else null. */
-    private fun accountKeyOf(state: dev.coda.android.session.SessionState): String? {
-        val session = when (state) {
-            is dev.coda.android.session.SessionState.Connected -> state.session
-            is dev.coda.android.session.SessionState.NeedsLogin -> state.session
-            else -> return null
-        }
-        val config = session.client.configuration
-        return dev.coda.core.cache.TrackCache.serverKey(config.serverUrl, config.username)
+    private fun accountKeyOf(state: dev.coda.android.session.SessionState): String? = when (state) {
+        is dev.coda.android.session.SessionState.Connected -> state.session.accountKey
+        is dev.coda.android.session.SessionState.NeedsLogin -> state.session.accountKey
+        else -> null
     }
 
     private companion object {

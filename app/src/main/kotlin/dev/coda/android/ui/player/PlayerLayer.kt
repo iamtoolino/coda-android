@@ -233,7 +233,7 @@ fun PlayerLayer(
         var classicDockHeight by remember { mutableStateOf(80.dp + systemBottom) }
         var classicMiniY by remember { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
         // Now Playing opens from and closes onto the measured mini row: a folded dock's tab chip pushes the row inward.
-        // Measured whenever the row moves, also while the player is open.
+        // Fixed with the row's top once a transition starts (ADR-013); measured while open only after a resize.
         var classicMiniSpan by remember(maxWidth) { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
         val playerHeight = maxHeight
         val miniTop = classicMiniY ?: (maxHeight - classicDockHeight - MiniRowHeight)
@@ -337,8 +337,9 @@ fun PlayerLayer(
                 }
                 // Keep the gesture owner composed until release, including past 20% expansion.
                 Box(Modifier.onGloballyPositioned {
-                    if (progress.value == 0f) classicMiniY = with(density) { it.positionInRoot().y.toDp() }
-                    val left = it.positionInRoot().x; classicMiniSpan = left..left + it.size.width
+                    val at = it.positionInRoot()
+                    if (progress.value == 0f) classicMiniY = with(density) { at.y.toDp() }
+                    if (progress.value == 0f || classicMiniSpan == null) classicMiniSpan = at.x..at.x + it.size.width
                 }
                     .then(gesture).graphicsLayer { alpha = (1f - progress.value * 5).coerceIn(0f, 1f) }) {
                     if (miniGone) Spacer(Modifier.fillMaxWidth().height(MiniRowHeight)) else miniPlayer()
@@ -399,7 +400,7 @@ fun PlayerLayer(
                 }) {
                 dev.coda.android.ui.theme.AccentTheme(accent) { NowPlaying(controller, revision, fetcher, accent, { progress.value }, miniTop, gesture, scroll = playerScroll,
                     onCollapse = { expand(false) }, onQueue = { cancelPendingAlbum(); queueOpen = true },
-                    bottomPadding = systemBottom, inPlace = inPlace, miniSpan = classicMiniSpan,
+                    bottomPadding = systemBottom, inPlace = inPlace, miniSpan = { classicMiniSpan },
                     onArtist = { albumId, songId -> collapseThen { openTrackArtist(albumId, songId) } },
                     onArtistId = { id -> collapseThen { openArtist(id) } }, artistsOf = trackArtists,
                     onAlbum = { albumId -> collapseToAlbum(albumId, openAlbum) }) }

@@ -23,6 +23,8 @@ internal class ItemAudioState {
     val encoderPaddingFrames = ConcurrentHashMap<OccurrenceId, Int>()
     val inPlaceSeeks = ConcurrentHashMap.newKeySet<OccurrenceId>()
     val mimeTypes = ConcurrentHashMap<OccurrenceId, String>()
+    /** The audio format each item's own extractor reported (Now Playing's format label). */
+    val formats = ConcurrentHashMap<OccurrenceId, androidx.media3.common.Format>()
     val endFrames = ConcurrentHashMap<OccurrenceId, Long>()
     // Edit-list M4A delay and exact audible length from the boxes; the sink turns it into endFrames.
     val mp4EditFrames = ConcurrentHashMap<OccurrenceId, Mp4EditFrames>()
@@ -34,7 +36,7 @@ internal class ItemAudioState {
         val token = Any()
         sourceTokens[id] = token
         endFrames.remove(id); opusPreSkipFrames.remove(id); seekFrameOffsets.remove(id)
-        mimeTypes.remove(id); encoderDelayFrames.remove(id); encoderPaddingFrames.remove(id); inPlaceSeeks.remove(id)
+        mimeTypes.remove(id); formats.remove(id); encoderDelayFrames.remove(id); encoderPaddingFrames.remove(id); inPlaceSeeks.remove(id)
         mp4EditFrames.remove(id); sourceSampleRates.remove(id)
         return token
     }
@@ -42,6 +44,12 @@ internal class ItemAudioState {
         if (sourceTokens[id] === token) publish()
     }
     @Synchronized fun retireSources() { sourceTokens.clear() }
+    /** Nothing is loaded any more: late extractors are retired first, then every item's values go. */
+    fun clear() {
+        retireSources()
+        for (values in listOf(endFrames, gains, mimeTypes, formats, opusPreSkipFrames, seekFrameOffsets, encoderDelayFrames, encoderPaddingFrames,
+            mp4EditFrames, sourceSampleRates)) values.clear()
+    }
     @Synchronized fun retainSources(ids: Set<OccurrenceId>) { sourceTokens.keys.retainAll(ids) }
     // Written by the forwarding sink immediately before its synchronous processor calls.
     var presentationTimeUs = 0L

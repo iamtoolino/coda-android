@@ -20,13 +20,6 @@ object AudioDetailsFormat {
         else -> mime.removePrefix("audio/")
     }
 
-    /**
-     * Whether the player's current audio format ([playerMime]) is the current item's ([itemMime], what that item's own
-     * extractor reported). Near a gapless transition the player already reports the successor's; before the item's
-     * extractor answered nothing is known for it.
-     */
-    fun isItemsFormat(itemMime: String?, playerMime: String?): Boolean = itemMime != null && playerMime == itemMime
-
     /** True when this is an Opus transcode; decoded codec evidence beats the source/filename (a server may ignore format=opus). */
     fun isOpusTranscode(input: AudioDetailsInput): Boolean {
         val codec = codecName(input.engine?.codecMime)

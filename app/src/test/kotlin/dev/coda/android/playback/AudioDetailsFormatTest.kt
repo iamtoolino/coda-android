@@ -70,11 +70,8 @@ class AudioDetailsFormatTest {
         assertEquals("Unknown", chip(input(suffix = null)))
     }
 
-    /** Opus 128 comes from the item's source or its own decoder format, never from the successor's the player already reports. */
+    /** Opus 128 comes from the item's source or its own format; the engine reports no other item's. */
     @Test fun aSuccessorsOpusFormatNeverLabelsTheOriginal() {
-        assertTrue(AudioDetailsFormat.isItemsFormat("audio/flac", "audio/flac"))
-        assertFalse("the successor's Opus, read ahead", AudioDetailsFormat.isItemsFormat("audio/flac", "audio/opus"))
-        assertFalse("the item's own extractor has not answered", AudioDetailsFormat.isItemsFormat(null, "audio/opus"))
         // What the engine reports for an original whose successor is Opus: its own codec, no foreign kbps.
         assertEquals("FLAC 912", chip(input(engine = engine("audio/flac", null), serverKbps = 912)))
         assertEquals("FLAC 912", chip(input(engine = null, serverKbps = 912)))
