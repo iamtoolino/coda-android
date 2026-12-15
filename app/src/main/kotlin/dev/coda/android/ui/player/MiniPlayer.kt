@@ -32,6 +32,26 @@ import dev.coda.android.artwork.*
 import dev.coda.android.playback.retryOrTogglePlayback
 import dev.coda.android.ui.theme.AccentState
 
+/** The mini player's cover edge and corner; Now Playing's open starts from them (ADR-013). */
+internal val MiniCoverSize = 40.dp
+internal val MiniCoverRadius = 10.dp
+/** The cover's inset from the row's start edge and (centred in the [MiniRowHeight] row) from its top. */
+internal val MiniCoverInset = 8.dp
+internal val MiniRowHeight = MiniCoverSize + MiniCoverInset * 2
+
+/**
+ * The play buttons' spinner (mini player and Now Playing): buffering for longer than 300 ms. Keyed on the buffering state
+ * itself: an unrelated update ([revision]: session extras, other player events) neither restarts the wait nor hides a
+ * spinner already shown.
+ */
+@Composable
+internal fun rememberBuffering(controller: MediaController, revision: Int): Boolean {
+    val now = remember(controller, revision) { controller.playbackState == Player.STATE_BUFFERING }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(controller, now) { shown = false; if (now) { delay(300); shown = true } }
+    return shown && now
+}
+
 @Composable
 internal fun MiniPlayer(controller: MediaController, revision: Int, fetcher: CoverArtFetcher, accent: AccentState,
     onOpen: () -> Unit = {}, onQueue: () -> Unit = {}, modifier: Modifier = Modifier,
@@ -42,11 +62,7 @@ internal fun MiniPlayer(controller: MediaController, revision: Int, fetcher: Cov
     val artist = metadata.artist?.toString().orEmpty()
     val playing = controller.isPlaying
     val waiting = controller.sessionExtras.getBoolean("waiting")
-    var buffering by remember { mutableStateOf(false) }
-    LaunchedEffect(controller, revision) {
-        buffering = false
-        if (controller.playbackState == Player.STATE_BUFFERING) { delay(300); buffering = true }
-    }
+    val buffering = rememberBuffering(controller, revision)
     var progress by remember { mutableFloatStateOf(0f) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(controller, revision, lifecycle) {
@@ -75,7 +91,7 @@ internal fun MiniPlayer(controller: MediaController, revision: Int, fetcher: Cov
         },
         shape = RoundedCornerShape(16.dp), color = Color.Transparent) {
         Box {
-            Row(Modifier.heightIn(min = 56.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = MiniRowHeight).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MiniTrackStrip(controller, metadata, swipe, fetcher, accent, waiting, Modifier.weight(1f))
                 Box(contentAlignment = Alignment.Center) {
                     IconButton(onClick = { controller.retryOrTogglePlayback() }, modifier = Modifier.size(48.dp).testTag("miniPlayerPlay")) {
@@ -150,8 +166,8 @@ private fun MiniTrackStrip(controller: MediaController, live: MediaMetadata, swi
 /** One track's cover, title and subtitle (the artist, or the playing track's waiting/error state). */
 @Composable
 private fun MiniTrack(metadata: MediaMetadata, subtitle: String, subtitleColor: Color, fetcher: CoverArtFetcher, titleTag: String, modifier: Modifier) {
-    Row(modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        CoverImage(fetcher, metadata.extras?.getString("coverArtId"), Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+    Row(modifier.fillMaxWidth().padding(start = MiniCoverInset), verticalAlignment = Alignment.CenterVertically) {
+        CoverImage(fetcher, metadata.extras?.getString("coverArtId"), Modifier.size(MiniCoverSize).clip(RoundedCornerShape(MiniCoverRadius)))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(metadata.title?.toString().orEmpty(), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(titleTag))
             Text(subtitle, fontSize = 12.sp, color = subtitleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)

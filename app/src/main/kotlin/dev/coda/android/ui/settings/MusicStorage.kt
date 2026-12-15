@@ -181,7 +181,7 @@ fun MusicStorageScreen(back: () -> Unit) {
             }
             // Custom is a real option; its three times open right under it, a preset hides them.
             RadioRow("Custom", if (current == null) "Starts from the preset you had; change any time." else "Set your own times.",
-                selected = current == null, isDefault = false, tag = "preset-CUSTOM") { scope.launch(Dispatchers.IO) { app.cacheSettings.setCustomChosen(true) } }
+                selected = current == null, isDefault = false, tag = "preset-CUSTOM") { change(saved, custom = true) }
             if (current == null) Column(Modifier.padding(start = 40.dp).testTag("customTimes")) {
                 CustomTimes(saved, host, ::change, idle = pending == null)
             }
@@ -520,8 +520,11 @@ internal fun FreeSpaceSheet(pending: Pending, ahead: Int, onRefresh: (CachePlann
             }
         }
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onCancel, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    // While it deletes the sheet stays (back, scrim, swipe and Cancel do nothing): a refused apply shows the new numbers in it.
+    val deletingNow = rememberUpdatedState(pending.deleting)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
+        confirmValueChange = { target -> target != SheetValue.Hidden || !deletingNow.value })
+    ModalBottomSheet(onDismissRequest = { if (!deletingNow.value) onCancel() }, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), modifier = Modifier.testTag("freeSpaceSheet")) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             // The explanation scrolls when it outgrows the sheet (large fonts, long names); the buttons stay
@@ -554,7 +557,7 @@ internal fun FreeSpaceSheet(pending: Pending, ahead: Int, onRefresh: (CachePlann
                     Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onCancel, Modifier.testTag("freeSpaceCancel")) { Text("Cancel") }
+                TextButton(onClick = onCancel, Modifier.testTag("freeSpaceCancel"), enabled = !pending.deleting) { Text("Cancel") }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = onConfirm, enabled = !pending.deleting, modifier = Modifier.testTag("freeSpaceDelete"),
                     colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color(0xFF2A0B08))) {

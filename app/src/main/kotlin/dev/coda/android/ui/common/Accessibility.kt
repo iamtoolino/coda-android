@@ -38,6 +38,12 @@ internal fun Modifier.itemSemantics(label: String, onClick: (() -> Unit)? = null
 }
 
 /**
+ * A whole covered container leaves TalkBack: hideFromAccessibility only hides the node it is set on, so the controls inside
+ * (pills, artist link, rating, Keep offline) would stay reachable. clearAndSetSemantics drops the subtree.
+ */
+internal fun Modifier.hiddenWhen(covered: Boolean): Modifier = if (covered) clearAndSetSemantics { hideFromAccessibility() } else this
+
+/**
  * Artwork, initials, separators, drag handles, badges a row already says: drawn, never read. The node merges its own
  * children (so a parent row does not absorb its text) and is hidden from TalkBack; it stays in the test semantics tree.
  */

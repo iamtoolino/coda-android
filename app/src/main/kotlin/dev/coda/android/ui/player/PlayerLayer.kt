@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.media3.session.MediaController
 import dev.coda.android.artwork.CoverArtFetcher
+import dev.coda.android.ui.common.hiddenWhen
 import dev.coda.android.ui.queue.QueueSheet
 import dev.coda.android.ui.theme.AccentState
 import dev.coda.android.ui.theme.drawPageBackdrop
@@ -231,8 +232,11 @@ fun PlayerLayer(
         // The measured dock slides away and the player starts at the measured mini row.
         var classicDockHeight by remember { mutableStateOf(80.dp + systemBottom) }
         var classicMiniY by remember { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
+        // Now Playing opens from and closes onto the measured mini row: a folded dock's tab chip pushes the row inward.
+        // Measured whenever the row moves, also while the player is open.
+        var classicMiniSpan by remember(maxWidth) { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
         val playerHeight = maxHeight
-        val miniTop = classicMiniY ?: (maxHeight - classicDockHeight - 56.dp)
+        val miniTop = classicMiniY ?: (maxHeight - classicDockHeight - MiniRowHeight)
         val playerScroll = androidx.compose.foundation.rememberScrollState()
         LaunchedEffect(visible) { if (!visible) playerScroll.scrollTo(0) }
         val miniTopPx = with(density) { miniTop.toPx() }
@@ -332,18 +336,21 @@ fun PlayerLayer(
                     }
                 }
                 // Keep the gesture owner composed until release, including past 20% expansion.
-                Box(Modifier.onGloballyPositioned { if (progress.value == 0f) classicMiniY = with(density) { it.positionInRoot().y.toDp() } }
+                Box(Modifier.onGloballyPositioned {
+                    if (progress.value == 0f) classicMiniY = with(density) { it.positionInRoot().y.toDp() }
+                    val left = it.positionInRoot().x; classicMiniSpan = left..left + it.size.width
+                }
                     .then(gesture).graphicsLayer { alpha = (1f - progress.value * 5).coerceIn(0f, 1f) }) {
-                    if (miniGone) Spacer(Modifier.fillMaxWidth().height(56.dp)) else miniPlayer()
+                    if (miniGone) Spacer(Modifier.fillMaxWidth().height(MiniRowHeight)) else miniPlayer()
                 }
             }
         }
         // The player covers the dock too, which slides away beneath it.
-        Box(Modifier.fillMaxSize().semantics { if (expanded) hideFromAccessibility() }) {
+        Box(Modifier.fillMaxSize().hiddenWhen(expanded)) {
             CompositionLocalProvider(LocalAlbumStage provides stage,
                 LocalPageTextAlpha provides { if (inPlace != null) 1f - (progress.value / .3f).coerceIn(0f, 1f) else 1f }) { content(miniSlot, dock) }
         }
-        Box(Modifier.fillMaxSize().semantics { if (expanded) hideFromAccessibility() }) { dockLayer(miniSlot, dock) }
+        Box(Modifier.fillMaxSize().hiddenWhen(expanded)) { dockLayer(miniSlot, dock) }
         val openPlaylist = dev.coda.android.ui.library.LocalOpenPlaylist.current
         val openAlbum = dev.coda.android.ui.library.LocalOpenAlbum.current
         val openTrackArtist = dev.coda.android.ui.library.LocalOpenTrackArtist.current
@@ -361,12 +368,14 @@ fun PlayerLayer(
                 }.drawWithContent {
                     // The window is the container from the start; the page underneath fades out instead.
                     val amount = if (inPlace != null) 1f else progress.value
-                    val inset = 8.dp.toPx() * (1 - amount)
+                    val span = classicMiniSpan ?: 8.dp.toPx()..size.width - 8.dp.toPx()
+                    val left = span.start * (1 - amount)
+                    val right = span.endInclusive * (1 - amount) + size.width * amount
                     val start = miniTopPx
                     val top = start * (1 - amount)
-                    val bottom = (start + 56.dp.toPx()) * (1 - amount) + size.height * amount
+                    val bottom = (start + MiniRowHeight.toPx()) * (1 - amount) + size.height * amount
                     val radius = (24 * (1 - amount) + 28 * back.value).dp.toPx()
-                    val path = Path().apply { addRoundRect(RoundRect(inset, top, size.width - inset, bottom, CornerRadius(radius))) }
+                    val path = Path().apply { addRoundRect(RoundRect(left, top, right, bottom, CornerRadius(radius))) }
                     val contentScope = this
                     clipPath(path) {
                         val fade = (progress.value / .3f).coerceIn(0f, 1f)
@@ -390,7 +399,7 @@ fun PlayerLayer(
                 }) {
                 dev.coda.android.ui.theme.AccentTheme(accent) { NowPlaying(controller, revision, fetcher, accent, { progress.value }, miniTop, gesture, scroll = playerScroll,
                     onCollapse = { expand(false) }, onQueue = { cancelPendingAlbum(); queueOpen = true },
-                    bottomPadding = systemBottom, inPlace = inPlace,
+                    bottomPadding = systemBottom, inPlace = inPlace, miniSpan = classicMiniSpan,
                     onArtist = { albumId, songId -> collapseThen { openTrackArtist(albumId, songId) } },
                     onArtistId = { id -> collapseThen { openArtist(id) } }, artistsOf = trackArtists,
                     onAlbum = { albumId -> collapseToAlbum(albumId, openAlbum) }) }

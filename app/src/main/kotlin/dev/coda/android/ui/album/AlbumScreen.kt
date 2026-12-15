@@ -47,14 +47,6 @@ import kotlinx.coroutines.launch
 /** Applied (not state-read inside semantics) so lazy-item semantics invalidation never walks an unattached child. */
 private val HideFromTalkBack = Modifier.semantics { hideFromAccessibility() }
 
-/**
- * Hides a whole covered container: hideFromAccessibility only hides the node it is set on, so the controls inside a
- * container (pills, artist link, rating, Keep offline) would stay reachable. clearAndSetSemantics drops the subtree.
- */
-private fun Modifier.hideSubtreeFromTalkBack(covered: Boolean, tag: String? = null): Modifier =
-    if (covered) clearAndSetSemantics { tag?.let { testTag = it }; hideFromAccessibility() }
-    else if (tag != null) testTag(tag) else this
-
 val PlayFillKey = SemanticsPropertyKey<Int>("PlayFillArgb")
 var SemanticsPropertyReceiver.playFillArgb by PlayFillKey
 
@@ -165,7 +157,7 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
                         AlbumInfo(detail, songs, accent, artistTarget, artist, Modifier.onGloballyPositioned { titleTop = documentTop(it); titleBottom = titleTop + it.size.height }
                                 .then(if (titleCovered) HideFromTalkBack else Modifier),
                             Modifier.onGloballyPositioned { infoTop = documentTop(it); infoBottom = infoTop + it.size.height }
-                                .hideSubtreeFromTalkBack(infoCovered), rowCover)
+                                .hiddenWhen(infoCovered), rowCover)
                         // No download chip on the page; the ⋮ menu holds the state and the actions.
                         // Never from the phone's copy, only from a live answer.
                         dev.coda.android.ui.common.KeepOfflineSync("album/${detail.id}", songs, dev.coda.android.ui.offline.keepSyncFresh(state.loading, state.failed, onPhone), title = detail.name)

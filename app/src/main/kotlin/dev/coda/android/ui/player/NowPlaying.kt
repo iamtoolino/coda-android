@@ -69,6 +69,8 @@ internal fun NowPlaying(
     bottomPadding: androidx.compose.ui.unit.Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
     /** Open and close over the playing album's own page (spec M3) instead of the mini player; null: the normal transform. */
     inPlace: InPlace? = null,
+    /** The measured mini row's left and right edges in root px (its cover is where the sleeve opens from); null until measured: the unfolded dock's 8 dp insets. */
+    miniSpan: ClosedFloatingPointRange<Float>? = null,
 ) {
     val metadata = controller.mediaMetadata
     val app = LocalContext.current.applicationContext as dev.coda.android.CodaApp
@@ -79,6 +81,7 @@ internal fun NowPlaying(
     val fullyExpanded by remember { derivedStateOf { expansion() == 1f } }
     val detailsShown by remember { derivedStateOf { expansion() > .25f } }
     val duration = controller.duration.coerceAtLeast(0)
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     BoxWithConstraints(Modifier.fillMaxSize().then(gesture).semantics { paneTitle = "Now Playing"; isTraversalGroup = true }.testTag("nowPlaying")) {
         // The overlay clips this full window content during the transform.
         val windowHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
@@ -107,13 +110,16 @@ internal fun NowPlaying(
                     // The same picture at the same rect crossfades with the album page's sleeve over p 0–0.3.
                     alpha = (p / .3f).coerceIn(0f, 1f)
                 } else {
-                    // From the mini cover (48 dp).
-                    val startSize = 48.dp.toPx()
-                    scaleX = (startSize + (width.toPx() - startSize) * expansion()) / width.toPx()
-                    scaleY = (startSize + (sleeve.toPx() - startSize) * expansion()) / sleeve.toPx()
-                    translationX = 16.dp.toPx() * (1 - expansion())
-                    translationY = (miniTop + 8.dp).toPx() * (1 - expansion())
-                    shape = RoundedCornerShape((10 * (1 - expansion())).dp); clip = true
+                    // ADR-013: from the mini player's cover (its rect and corner) to the full-bleed sleeve (laid out at 0, 0, no corner).
+                    val span = miniSpan ?: 8.dp.toPx()..(width - 8.dp).toPx()
+                    val from = miniCoverRect(span, miniTop.toPx(), layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl, MiniCoverInset.toPx(), MiniCoverSize.toPx())
+                    val m = sleeveMorph(from, MiniCoverRadius.toPx(), width.toPx(), sleeve.toPx(), expansion())
+                    scaleX = m.scaleX; scaleY = m.scaleY; translationX = m.translationX; translationY = m.translationY
+                    val radius = androidx.compose.ui.geometry.CornerRadius(m.radiusX, m.radiusY)
+                    shape = androidx.compose.foundation.shape.GenericShape { box, _ ->
+                        addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(0f, 0f, box.width, box.height), radius))
+                    }
+                    clip = true
                 }
             }) {
             val latestRevision = rememberUpdatedState(revision)
@@ -256,11 +262,7 @@ internal fun Transport(controller: MediaController, revision: Int, accent: Accen
     /** The other buttons rise with the details; the play button morphs from the album's [playFrom] (root px). */
     reveal: Modifier = Modifier, playFrom: Rect? = null, expansion: () -> Float = { 1f }) {
     val waiting = controller.sessionExtras.getBoolean("waiting")
-    var buffering by remember { mutableStateOf(false) }
-    LaunchedEffect(controller, revision) {
-        buffering = false
-        if (controller.playbackState == Player.STATE_BUFFERING) { delay(300); buffering = true }
-    }
+    val buffering = rememberBuffering(controller, revision)
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         IconButton(onClick = {

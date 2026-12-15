@@ -1,6 +1,5 @@
 package dev.coda.android.ui.about
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -11,6 +10,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,9 +33,10 @@ fun LicenceScreen(back: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().testTag("licences")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Licences", style = MaterialTheme.typography.titleLarge)
+            Text("Licences", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp,
+            bottom = dev.coda.android.ui.shell.LocalDockPadding.current + 16.dp)) {
             item { Text("Coda · Apache License 2.0", style = MaterialTheme.typography.titleMedium) }
             if (selected == null) {
                 item { TextButton(onClick = { selected = "ThirdPartyNotices.txt" }) { Text("Bundled libraries") } }
