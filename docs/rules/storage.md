@@ -15,7 +15,7 @@
 
 | ID | Rule |
 |---|---|
-| BP-S-10 | The current song and the next 2 to 10 songs (Tracks cached ahead) are cached before they play, on any network. |
+| BP-S-10 | The current song and the next 2 to 10 songs (Songs cached ahead) are cached before they play, on any network. |
 | BP-S-11 | Prefer offline keeps an album or playlist on the phone. Its songs are downloaded only on unmetered Wi-Fi. On other networks they wait, without asking. |
 | BP-S-15 | Turning Prefer offline off deletes nothing. The songs then follow the normal times, and songs never played get a new heard-once time from that moment. |
 | BP-S-12 | Load for offline downloads the current queue once, on any network. |

@@ -1,6 +1,7 @@
 package dev.coda.android.ui.home
 
 import dev.coda.core.subsonic.*
+import dev.coda.core.sync.ResumeProgress
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
@@ -98,8 +99,8 @@ class HomeViewModelTest {
         assertTrue(model.state.value.continueListening.isEmpty())
     }
 
-    // Continue Listening tiles carry progress and remaining time.
-    @Test fun continueListeningTilesGetProgressFromTheAlbumTrackList() = check {
+    /** BP-U-63 */
+    @Test fun albumsToResumeGetProgressFromTheirSongs() = check {
         val songs = (1..4).map { Song("s$it", "T$it", track = it, duration = 600) }
         val requested = mutableListOf<String>()
         val model = HomeViewModel({ true }, {}, { HomeState() }, { listOf(bookmark(1), bookmark(2)) }, StandardTestDispatcher(testScheduler),
@@ -108,9 +109,8 @@ class HomeViewModelTest {
         assertEquals(2, model.state.value.continueListening.size)
         assertEquals(setOf("album-1", "album-2"), requested.toSet())
         val progress = model.state.value.resumeProgress.getValue("album-1")
-        assertEquals("3 of 4 · 20 min left", progress.subtitle)
-        assertEquals(.5f, progress.fraction, 1e-4f)
-        assertNull("A tile whose album could not be loaded keeps its plain presentation", model.state.value.resumeProgress["album-2"])
+        assertEquals(ResumeProgress(2, 4, .5f), progress)
+        assertNull("an album that could not be loaded shows none", model.state.value.resumeProgress["album-2"])
     }
 
     /** Progress belongs to the bookmark it was resolved for; a moved bookmark that cannot be resolved shows none. */
@@ -123,10 +123,10 @@ class HomeViewModelTest {
         val model = HomeViewModel({ true }, {}, { HomeState() }, { remote }, StandardTestDispatcher(testScheduler),
             loadAlbum = { id -> if (albumFails) error("offline") else AlbumPage(Album(id, "Synthetic"), songs) })
         advanceUntilIdle()
-        assertEquals("3 of 4 · 20 min left", model.state.value.resumeProgress.getValue("album-1").subtitle)
+        assertEquals(2, model.state.value.resumeProgress.getValue("album-1").songsPlayed)
         // Unchanged marker: the progress stays.
         model.refresh(); advanceUntilIdle()
-        assertEquals("3 of 4 · 20 min left", model.state.value.resumeProgress.getValue("album-1").subtitle)
+        assertEquals(2, model.state.value.resumeProgress.getValue("album-1").songsPlayed)
         // The bookmark moved to a song the album's track list does not have.
         remote = listOf(marked("gone", "00002")); model.refresh(); advanceUntilIdle()
         assertNull("no progress from the older bookmark", model.state.value.resumeProgress["album-1"])
@@ -137,6 +137,17 @@ class HomeViewModelTest {
         assertNull("a failed resolution keeps nothing of the older marker", model.state.value.resumeProgress["album-1"])
     }
 
+    /** BP-U-63: an album played to its end elsewhere is no longer unfinished. */
+    @Test fun aFinishedAlbumLosesItsProgress() = check {
+        var remote = listOf(bookmark(1), bookmark(2))
+        val model = HomeViewModel({ true }, {}, { HomeState() }, { remote }, StandardTestDispatcher(testScheduler),
+            loadAlbum = { id -> AlbumPage(Album(id, "Synthetic"), listOf(Song("first", "One"), Song("next-${id.last()}", "Two"))) })
+        advanceUntilIdle()
+        assertEquals(setOf("album-1", "album-2"), model.state.value.resumeProgress.keys)
+        remote = listOf(bookmark(2)); model.refresh(); advanceUntilIdle()
+        assertEquals(setOf("album-2"), model.state.value.resumeProgress.keys)
+    }
+
     /** An unchanged marker keeps its progress when a later refresh cannot load the album. */
     @Test fun anUnchangedMarkerKeepsItsProgressThroughAFailedRefresh() = check {
         val songs = (1..4).map { Song("s$it", "T$it", track = it, duration = 600) }
@@ -145,10 +156,10 @@ class HomeViewModelTest {
         val model = HomeViewModel({ true }, {}, { HomeState() }, { remote }, StandardTestDispatcher(testScheduler),
             loadAlbum = { id -> if (albumFails) error("offline") else AlbumPage(Album(id, "Synthetic"), songs) })
         advanceUntilIdle()
-        assertEquals("3 of 4 · 20 min left", model.state.value.resumeProgress.getValue("album-1").subtitle)
+        assertEquals(2, model.state.value.resumeProgress.getValue("album-1").songsPlayed)
         albumFails = true
         model.refresh(); advanceUntilIdle()
-        assertEquals("3 of 4 · 20 min left", model.state.value.resumeProgress["album-1"]?.subtitle)
+        assertEquals(2, model.state.value.resumeProgress["album-1"]?.songsPlayed)
     }
 
     @Test fun optionalFailuresLeaveOrdinaryShelvesAvailable() = check {

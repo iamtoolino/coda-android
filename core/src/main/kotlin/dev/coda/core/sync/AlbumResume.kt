@@ -130,15 +130,8 @@ fun albumResumeRetentionDeletes(bookmarks: List<Bookmark>, keep: Int = ALBUM_RES
 fun retentionDeletesOf(buckets: List<AlbumResumeBucket>, keep: Int = ALBUM_RESUME_RETENTION_LIMIT): List<String> =
     buckets.drop(keep.coerceAtLeast(0)).flatMap { b -> b.bookmarks.mapNotNull { it.entry?.id } }
 
-/** Where an unfinished album stands (spec 5.3 Continue Listening tile), measured to the start of the resume track. */
-data class ResumeProgress(val trackNumber: Int, val trackCount: Int, val disc: Int?, val remainingSeconds: Int,
-    val fraction: Float) {
-    /** "Disc 1 · 31 min left" on multi-disc albums, "5 of 12 · 28 min left" otherwise. */
-    val subtitle: String get() {
-        val left = remainingSeconds.coerceAtLeast(0).let { if (it == 0) "Almost done" else "${(it / 60).coerceAtLeast(1)} min left" }
-        return (if (disc != null) "Disc $disc" else "$trackNumber of $trackCount") + " · " + left
-    }
-}
+/** Where an unfinished album stands (BP-U-63), measured to the start of the song it resumes with; [fraction] goes by playing time. */
+data class ResumeProgress(val songsPlayed: Int, val songCount: Int, val fraction: Float)
 
 /** Null when [resumeSongId] is not on the album (the album page decides that, never the bookmark). */
 fun resumeProgress(songs: List<Song>, resumeSongId: String): ResumeProgress? {
@@ -146,7 +139,6 @@ fun resumeProgress(songs: List<Song>, resumeSongId: String): ResumeProgress? {
     if (index < 0) return null
     val total = songs.sumOf { it.duration ?: 0 }
     val remaining = songs.drop(index).sumOf { it.duration ?: 0 }
-    val multiDisc = dev.coda.core.library.AlbumSections.discCount(songs) > 1
-    return ResumeProgress(index + 1, songs.size, if (multiDisc) maxOf(1, songs[index].discNumber ?: 1) else null, remaining,
+    return ResumeProgress(index, songs.size,
         if (total > 0) ((total - remaining).toFloat() / total).coerceIn(0f, 1f) else index.toFloat() / songs.size)
 }

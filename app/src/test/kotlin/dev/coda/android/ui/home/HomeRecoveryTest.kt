@@ -46,12 +46,4 @@ class HomeRecoveryTest {
         assertFalse(model.state.value.failed)
         assertEquals("one", model.state.value.albums.single().id)
     }
-
-    @Test fun shelfHeadingsMapToTheirSortAndPlaylists() {
-        assertEquals(AlbumListType.NEWEST, HomeList.forTitle("Recently Added Albums").type)
-        assertEquals(AlbumListType.RECENT_RELEASES, HomeList.forTitle("Recent Releases").type)
-        assertEquals(AlbumListType.RECENTLY_PLAYED, HomeList.forTitle("Recently Played").type)
-        assertNull(HomeList.entries.firstOrNull { it.title == "Continue Listening" })  // No page behind it
-        assertEquals(HomeList.PLAYLISTS, HomeList.forTitle("Playlists"))
-    }
 }

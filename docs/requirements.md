@@ -22,12 +22,12 @@ These five define the product and aren't traded against other goals.
 | ID | Requirement |
 |---|---|
 | REQ-LIB-1 | Sign in to one Navidrome or OpenSubsonic server with address, user name and password. |
-| REQ-LIB-2 | Home shows Recently Added Albums, Recent Releases, Recently Played, Continue Listening and Playlists, in that order. |
+| REQ-LIB-2 | Home shows Recently Played, Recently Added, Favourites and Playlists, in that order. |
 | REQ-LIB-3 | Browse albums, artists and playlists. Discographies are chronological, and multi-disc albums, compilations and per-track artist credits are shown correctly. |
 | REQ-LIB-4 | Search artists, albums and songs. |
-| REQ-LIB-5 | Rate albums. Tracks are not rated. |
+| REQ-LIB-5 | Rate albums. Songs are not rated. |
 | REQ-LIB-6 | Create, rename and delete playlists, and add or remove their songs. |
-| REQ-LIB-7 | Mark albums as favourites, and find them in Albums and in Android Auto. Songs and artists have no favourites. |
+| REQ-LIB-7 | Mark albums as favourites, and find them on Home, in Albums and in Android Auto. Songs and artists have no favourites. |
 | REQ-PLAY-1 | The queue is visible and editable: reorder, remove, play next, add to the end, clear, and save as a playlist. It is grouped by album. |
 | REQ-PLAY-2 | Stream the original file and seek in it. Use a smaller format on mobile data where that saves data ([BP-S-1](rules/storage.md)). |
 | REQ-PLAY-3 | ReplayGain can be on or off. Coda chooses album or track gain itself. |
@@ -57,7 +57,7 @@ REQ-SET-1: Coda has only these settings. A new one needs a requirement first.
 |---|---|---|
 | ReplayGain | on, off | off |
 | Only complete albums | on, off | off |
-| Tracks cached ahead | 2 to 10 | 4 |
+| Songs cached ahead | 2 to 10 | 4 |
 | Music storage | a preset or three custom times, and Keep free space ([storage.md](rules/storage.md)) | Balanced, 5 GB free |
 | Account | sign out | |
 

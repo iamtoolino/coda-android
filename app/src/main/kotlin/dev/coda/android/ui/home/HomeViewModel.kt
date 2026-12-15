@@ -15,20 +15,26 @@ import kotlinx.coroutines.sync.withPermit
 
 data class HomeState(
     val albums: List<Album> = emptyList(),
-    val recentReleases: List<Album> = emptyList(),
     val recentlyPlayed: List<Album> = emptyList(),
+    /** Newest first; from the session's one list ([dev.coda.android.ui.library.FavouritesViewModel]). */
+    val favourites: List<Album> = emptyList(),
     val continueListening: List<AlbumResumeItem> = emptyList(),
-    /** Album ID to progress of its Continue Listening tile; absent until the album's tracks are known. */
+    /** Album id to the progress its cover shows (BP-U-63); absent until the album's songs are known. */
     val resumeProgress: Map<String, ResumeProgress> = emptyMap(),
     val playlists: List<Playlist> = emptyList(),
     val handoff: PlayQueue? = null,
+    /** The album in the mini player, playing or paused. */
+    val playingAlbumId: String? = null,
     val loading: Boolean = true,
     val failed: Boolean = false,
     /** The server has answered Continue Listening in this session, so an empty [continueListening] really is empty. */
     val resumeKnown: Boolean = false,
     /** Live shelf answers so far (Home's way back from the phone waits for the next one). */
     val answers: Int = 0,
-)
+) {
+    val isEmpty: Boolean get() = albums.isEmpty() && recentlyPlayedShown.isEmpty() && favourites.isEmpty() && playlists.isEmpty()
+}
+
 class HomeViewModel internal constructor(
     private val isCurrent: () -> Boolean,
     private val unauthorized: suspend () -> Unit,
@@ -49,12 +55,10 @@ class HomeViewModel internal constructor(
         unauthorized = { sessions.unauthorized(session.token) },
         loadShelves = {
             coroutineScope {
-                val newest = async { session.client.getAlbumList2(size = 24).albums }
-                val releases = async { session.client.getAlbumList2(size = 24, type = AlbumListType.RECENT_RELEASES).albums }
-                val recent = async { session.client.getAlbumList2(size = 20, type = AlbumListType.RECENTLY_PLAYED).albums }
+                val newest = async { session.client.getAlbumList2(size = HomeLayout.ADDED_LIMIT).albums }
+                val recent = async { session.client.getAlbumList2(size = HomeLayout.RECENT_LIMIT, type = AlbumListType.RECENTLY_PLAYED).albums }
                 val playlists = async { session.client.getPlaylists() }
-                HomeState(albums = newest.await(), recentReleases = releases.await(),
-                    recentlyPlayed = recent.await(), playlists = playlists.await(), loading = false)
+                HomeState(albums = newest.await(), recentlyPlayed = recent.await(), playlists = playlists.await(), loading = false)
             }
         },
         loadBookmarks = { session.client.getBookmarks() },
@@ -96,7 +100,7 @@ class HomeViewModel internal constructor(
         viewModelScope.launch {
             val saved = try { loadSnapshot() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             if (saved != null && !showingLive) mutable.value = mutable.value.copy(albums = saved.albums,
-                recentReleases = saved.recentReleases, recentlyPlayed = saved.recentlyPlayed, playlists = saved.playlists)
+                recentlyPlayed = saved.recentlyPlayed, playlists = saved.playlists)
             if (!isCurrent()) mutable.value = mutable.value.copy(loading = false, failed = saved == null)
         }
     }
@@ -118,11 +122,10 @@ class HomeViewModel internal constructor(
             val shelves = loadShelves()
             ensureCurrent {
                 showingLive = true
-                mutable.value = mutable.value.copy(albums = shelves.albums, recentReleases = shelves.recentReleases,
-                    recentlyPlayed = shelves.recentlyPlayed, playlists = shelves.playlists, loading = false, failed = false,
+                mutable.value = mutable.value.copy(albums = shelves.albums, recentlyPlayed = shelves.recentlyPlayed, playlists = shelves.playlists, loading = false, failed = false,
                     answers = mutable.value.answers + 1)
             }
-            if (isCurrent()) saveSnapshot(HomeShelves(shelves.albums, shelves.recentReleases, shelves.recentlyPlayed, shelves.playlists))
+            if (isCurrent()) saveSnapshot(HomeShelves(shelves.albums, shelves.recentlyPlayed, shelves.playlists))
         }
     }
 
@@ -151,11 +154,12 @@ class HomeViewModel internal constructor(
         }
     }
 
-    /** Progress bar and "5 of 12 · 28 min left" for each Continue Listening tile (spec 5.3); a tile without it keeps its artist line. */
+    /** Where each album that can be resumed stands (BP-U-63). */
     private fun resolveProgress(items: List<AlbumResumeItem>) {
         progressJob?.cancel()
-        // A tile whose bookmark moved drops the old marker's progress now; an unchanged one keeps it meanwhile.
-        val stale = items.filter { progressMarkers[it.album.id].let { marker -> marker != null && marker != it.resumeSongId } }.map { it.album.id }.toSet()
+        // An album played to its end, or whose bookmark moved, drops its progress now; an unchanged one keeps it meanwhile.
+        val resumeSongs = items.associate { it.album.id to it.resumeSongId }
+        val stale = progressMarkers.filter { (id, marker) -> resumeSongs[id] != marker }.keys.toSet()
         if (stale.isNotEmpty()) {
             progressMarkers -= stale
             mutable.value = mutable.value.copy(resumeProgress = mutable.value.resumeProgress - stale)

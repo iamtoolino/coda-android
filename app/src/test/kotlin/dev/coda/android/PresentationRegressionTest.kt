@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import dev.coda.android.ui.PlaybackSubject
 import dev.coda.android.ui.playbackSubject
-import dev.coda.android.ui.album.albumDuration
 import dev.coda.android.ui.theme.srgbLerp
 import java.io.File
 import org.junit.Assert.*
@@ -16,11 +15,6 @@ class PresentationRegressionTest {
         assertEquals(PlaybackSubject("cover:c1", "c1"), playbackSubject("song/1", "", "c1"))
         assertEquals(PlaybackSubject("song/1", null), playbackSubject("song/1", null, null))
         assertEquals(PlaybackSubject(null, null), playbackSubject(null, null, null))
-    }
-    @Test fun subMinuteAlbumsHaveUsefulDuration() {
-        for (seconds in 1..59) assertEquals("1 min", albumDuration(seconds))
-        assertEquals("1 min", albumDuration(60))
-        assertEquals("2 min", albumDuration(120))
     }
     @Test fun surfacesMatchAllApprovedTokenExamples() {
         val tokens = File("../design/tokens.json").readText()

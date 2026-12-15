@@ -1,6 +1,7 @@
 package dev.coda.android.ui.offline
 
 import androidx.compose.runtime.*
+import dev.coda.android.ui.home.HomeLayout
 import dev.coda.android.ui.library.CollectionState
 import dev.coda.android.ui.library.LibraryState
 import dev.coda.core.library.AlbumSectionKind
@@ -53,9 +54,8 @@ class PhoneLibrary(private val catalogue: OfflineCatalogue, private val cached: 
         artists = LibraryState(artists = artistList, index = index)
         playlists = CollectionState(playlists = lists, loading = false, complete = true)
         homeShelves = withContext(Dispatchers.Default) {
-            dev.coda.android.ui.home.HomeState(albums = newShelf.ordered(AlbumListType.NEWEST).take(HOME_SHELF),
-                recentReleases = newShelf.ordered(AlbumListType.RECENT_RELEASES).take(HOME_SHELF),
-                recentlyPlayed = newShelf.recentlyPlayed(RECENTLY_PLAYED), playlists = lists, loading = false, resumeKnown = true)
+            dev.coda.android.ui.home.HomeState(albums = newShelf.ordered(AlbumListType.NEWEST).take(HomeLayout.ADDED_LIMIT),
+                recentlyPlayed = newShelf.recentlyPlayed(HomeLayout.RECENT_LIMIT), favourites = newShelf.ordered(AlbumListType.FAVOURITES), playlists = lists, loading = false, resumeKnown = true)
         }
         onPhone = OnPhone(songs, counts)
         revision++
@@ -79,8 +79,8 @@ class PhoneLibrary(private val catalogue: OfflineCatalogue, private val cached: 
     }
 
     /**
-     * Home from the phone: the shelves on the catalogue (Recently Added, Recent Releases, Recently Played from the phone's
-     * play dates, the offline playlists), Continue Listening where the album's next track is here, and no handoff offer.
+     * Home from the phone: the shelves on the catalogue (Recently Played from the phone's play dates), an album's progress
+     * where its next song is here, and no handoff offer.
      */
     fun home(live: dev.coda.android.ui.home.HomeState): dev.coda.android.ui.home.HomeState? {
         val shelves = homeShelves ?: return null
@@ -88,7 +88,8 @@ class PhoneLibrary(private val catalogue: OfflineCatalogue, private val cached: 
         // The shelf's albums (not [OnPhone.counts]): "Only complete albums" hides a partial one here too.
         val ids = shelf?.ids.orEmpty()
         val resume = live.continueListening.filter { here.has(it.resumeSongId) && it.album.id in ids }
-        return shelves.copy(continueListening = resume, resumeProgress = live.resumeProgress, handoff = null)
+        return shelves.copy(continueListening = resume, resumeProgress = live.resumeProgress.filterKeys { id -> resume.any { it.album.id == id } },
+            playingAlbumId = live.playingAlbumId)
     }
 
     /** Search offline: the catalogue's FTS, only what's on the phone. */
@@ -127,10 +128,8 @@ class PhoneLibrary(private val catalogue: OfflineCatalogue, private val cached: 
     }
 }
 
-private const val HOME_SHELF = 24
 /** How long an action waits for the phone's first read (a catalogue read: well under a second on a phone). */
 internal const val FIRST_READ_MS = 5_000L
-private const val RECENTLY_PLAYED = 20
 
 /** What makes the phone's content change: a catalogue run (after the cache changed) or the offline library's own changes. */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

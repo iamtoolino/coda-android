@@ -47,8 +47,10 @@ internal val BadgeAccentKey = SemanticsPropertyKey<Int>("BadgeAccent")
  * in ([dev.coda.android.ui.theme.rememberViewAccent]), never the tile's own cover colour. No special handling per screen. [size] follows the
  * cover ([BadgeSize]).
  */
-/** What an album cell adds after its title and artist: the rating its badge shows (null when unrated). */
-internal fun albumCellState(rating: Int): String? = if (rating > 0) "Rated $rating of 5" else null
+/** What an album cell adds after its title and artist: what its badge and its mark ([CoverMark]) show, null without either. */
+internal fun albumCellState(rating: Int, playing: Boolean = false, resume: dev.coda.core.sync.ResumeProgress? = null): String? =
+    listOfNotNull("Playing".takeIf { playing }, "Rated $rating of 5".takeIf { rating > 0 },
+        resume?.takeUnless { playing }?.let { "${it.songsPlayed} of ${it.songCount} songs played" }).joinToString(", ").ifEmpty { null }
 
 @Composable
 internal fun BoxScope.AlbumRatingBadge(rating: Int, size: BadgeSize) {

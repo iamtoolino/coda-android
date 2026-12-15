@@ -22,6 +22,8 @@ internal object QueueMediaItems {
                     album?.let { putInt("albumRating", it.userRating ?: 0) }
                     putString("formatName", song.suffix?.uppercase())
                     song.bitRate?.let { putInt("bitRate", it) }
+                    song.bitDepth?.let { putInt("bitDepth", it) }
+                    song.samplingRate?.let { putInt("sampleRate", it) }
                     putString("coverArtId", coverArtId(song, album))
                     putString("albumId", song.albumId ?: album?.id)
                     continuationAlbumId?.let { putString("albumContinuationId", it) }

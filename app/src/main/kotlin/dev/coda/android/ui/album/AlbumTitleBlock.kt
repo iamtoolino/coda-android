@@ -1,5 +1,8 @@
 package dev.coda.android.ui.album
 
+import dev.coda.android.ui.common.spokenText
+import dev.coda.core.library.songCount
+import dev.coda.core.library.CollectionLength
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -27,7 +30,6 @@ import androidx.compose.ui.unit.*
 import dev.coda.android.ui.library.RatingControl
 import dev.coda.android.ui.player.LocalPageTextAlpha
 import dev.coda.android.ui.theme.AccentState
-import dev.coda.core.library.AlbumSections
 import dev.coda.core.subsonic.Album
 import dev.coda.core.subsonic.Song
 
@@ -153,13 +155,13 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
             }
             // Meta line and album stars: one line (the stars keep their size). The stars' hit area reaches down into the gap above the first track.
             Row(Modifier.offset(y = metaTop - share).height(share + metaLine + AlbumBlockGap).fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                val discs = AlbumSections.discCount(songs)
                 // Offline, a partial album says how much of it is here ("7 of 12"), in this line under the cover.
                 val part = dev.coda.android.ui.offline.LocalOnPhone.current?.album(detail.id)
-                Text(listOfNotNull(detail.releaseYear?.toString(), part ?: if (songs.size == 1) "1 track" else "${songs.size} tracks",
-                    detail.duration?.let { if (discs > 1) AlbumSections.duration(it) else albumDuration(it) }).joinToString(" · "),
+                val facts = listOfNotNull(detail.releaseYear?.toString(), part ?: songCount(songs.size))
+                Text((facts + listOfNotNull(detail.duration?.let(CollectionLength::of))).joinToString(" · "),
                     Modifier.weight(1f, fill = false).padding(top = share).requiredHeight(metaLine)
-                        .then(if (covered.meta) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier.semantics { traversalIndex = 2f }.testTag("albumMeta")),
+                        .then(if (covered.meta) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier.semantics { traversalIndex = 2f }
+                            .spokenText((facts + listOfNotNull(detail.duration?.let(CollectionLength::spoken))).joinToString(", ")).testTag("albumMeta")),
                     fontSize = 12.5.sp, lineHeight = MetaLineSp.sp, color = Text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.width(StarSize * 5).fillMaxHeight().onPlaced { starsX = it.positionInParent().x }

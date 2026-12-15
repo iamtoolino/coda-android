@@ -1,5 +1,6 @@
 package dev.coda.android.ui.library
 
+import dev.coda.core.library.songCount
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
@@ -319,7 +320,7 @@ private fun TimelineSort(newest: Boolean, sort: () -> Unit) {
 /**
  * One AR-3 Timeline row (DS-15 "Compact years", PF-9b covers): a 46 dp year column ([year] only on the first row of a year, 15 sp, weight 800,
  * in [yearColor], read at draw time) on the cover's top line, a 112 dp cover with the rating badge (Medium, in the artist colour: the page's view
- * accent), the title in 16 sp on up to two lines and the meta line "[artist ·] type · N tracks". [yearsAbove] (font
+ * accent), the title in 16 sp on up to two lines and the meta line "[artist ·] type · N songs". [yearsAbove] (font
  * above 130 %) puts the year on its own line instead.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -353,9 +354,9 @@ private fun TimelineRow(album: Album, year: String?, yearColor: () -> Color, yea
                 Row(Modifier.padding(top = 2.dp).testTag("artistMeta-${album.id}"), verticalAlignment = Alignment.CenterVertically) {
                     val type = dev.coda.core.library.ReleaseTypeLabel.of(album.releaseTypes)
                     // Offline, a partial album says how much of it is here ("7 of 12").
-                    val tracks = dev.coda.android.ui.offline.LocalOnPhone.current?.album(album.id)
-                        ?: album.songCount?.let { pluralStringResource(R.plurals.tracks, it, it) }
-                    Text(listOfNotNull(artist, type, tracks).joinToString(" · "), Modifier.weight(1f, fill = false), fontSize = 13.sp,
+                    val songs = dev.coda.android.ui.offline.LocalOnPhone.current?.album(album.id)
+                        ?: album.songCount?.let { songCount(it) }
+                    Text(listOfNotNull(artist, type, songs).joinToString(" · "), Modifier.weight(1f, fill = false), fontSize = 13.sp,
                         color = LibText2, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Tabular)
                 }
             }

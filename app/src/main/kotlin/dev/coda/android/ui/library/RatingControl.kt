@@ -37,11 +37,14 @@ import kotlin.math.roundToInt
 internal fun currentRating(id: String, initial: Int?): Int =
     LocalLibraryActions.current?.ratings?.collectAsState()?.value?.overrides?.get(id) ?: initial ?: 0
 
+/** A star of the compact row. */
+internal val RatingStar = 18.dp
+
 @Composable
 internal fun RatingControl(id: String, initial: Int, label: String, tint: Color,
     /** The double-tap's label ("Rate album"): it opens the editor. */
     rateLabel: String = "Rate album",
-    starSize: Dp = 18.dp, compact: Boolean = false,
+    starSize: Dp = RatingStar, compact: Boolean = false,
     requested: Boolean = false, onDismiss: () -> Unit = {},
     /** False where the caller presents a failed save elsewhere (the album header has no room: DS-12). */
     showError: Boolean = true,
@@ -62,13 +65,18 @@ internal fun RatingControl(id: String, initial: Int, label: String, tint: Color,
             .then(if (!semantics) Modifier.clearAndSetSemantics { } else Modifier.ratingSemantics(label, rating, enabled = { !model.ratings.value.busy },
                 rate = { model.rate(id, it) }, onClick = { if (!state.busy) open() }, clickLabel = rateLabel))
             .clickable(enabled = !state.busy) { open() }, verticalAlignment = Alignment.CenterVertically) {
-            repeat(5) { Icon(if (it < rating) Icons.Default.Star else Icons.Default.StarBorder, null, Modifier.size(starSize), tint = tint) }
+            repeat(5) { Star(it < rating, tint, Modifier.size(starSize)) }
         }
     }
     if (showError) RatingError(id)
     if (edit) RatingEditor(anchor, starSize, tint, rating, state.busy,
         choose = { model.rate(id, it) }, dismiss = { edit = false; onDismiss() })
 }
+
+/** An empty star is grey: the accent colour marks only the stars given. */
+@Composable
+private fun Star(filled: Boolean, tint: Color, modifier: Modifier) = Icon(if (filled) Icons.Default.Star else Icons.Default.StarBorder, null,
+    modifier, tint = if (filled) tint else MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 private fun RatingError(id: String) {
@@ -133,8 +141,7 @@ private fun RatingEditor(anchor: Rect, compactSize: Dp, tint: Color, rating: Int
             if (reduceMotion) Row(Modifier.offset {
                 IntOffset(anchor.left.roundToInt(), (anchor.center.y - with(density) { compactSize.toPx() } / 2).roundToInt())
             }.graphicsLayer { alpha = 1f - p.coerceIn(0f, 1f) }) {
-                repeat(5) { Icon(if (it < rating) Icons.Default.Star else Icons.Default.StarBorder, null,
-                    Modifier.size(compactSize), tint = tint) }
+                repeat(5) { Star(it < rating, tint, Modifier.size(compactSize)) }
             }
             Row(Modifier.offset { IntOffset(left.roundToInt(), top.roundToInt()) }.size(240.dp, 64.dp)
                 .graphicsLayer { alpha = if (reduceMotion) p else 1f }
@@ -157,7 +164,7 @@ private fun RatingEditor(anchor: Rect, compactSize: Dp, tint: Color, rating: Int
                     Box(Modifier.size(48.dp).testTag("ratingStar-${index + 1}")
                         .clickable(enabled = !busy && !closing && !picked) { commit(index + 1) }
                         .semantics { this.selected = selected; contentDescription = "${index + 1} ${if (index == 0) "star" else "stars"}" }, contentAlignment = Alignment.Center) {
-                        Icon(if (selected) Icons.Default.Star else Icons.Default.StarBorder, null,
+                        Star(selected, tint,
                             Modifier.size(40.dp).graphicsLayer {
                                 if (!reduceMotion) {
                                     val compactPx = with(density) { compactSize.toPx() }
@@ -166,7 +173,7 @@ private fun RatingEditor(anchor: Rect, compactSize: Dp, tint: Color, rating: Int
                                     scaleX = (compactSize.value / 40 + (1 - compactSize.value / 40) * p) * pop.value
                                     scaleY = scaleX
                                 }
-                            }, tint = tint)
+                            })
                     }
                 }
             }

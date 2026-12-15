@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Music storage settings: three lifetimes and Keep free space, stored as keys, and
- * "Tracks cached ahead" (unchanged). App-wide. No stored preset: it is derived from the three times.
+ * "Songs cached ahead". App-wide. No stored preset: it is derived from the three times.
  */
 class CacheSettings(private val store: Store) {
     /** The few storage calls used, so the reading rules are testable on the JVM. */

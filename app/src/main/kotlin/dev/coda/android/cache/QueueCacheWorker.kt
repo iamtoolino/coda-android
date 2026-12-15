@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 /**
- * The read-ahead window (previous + current + next N, "Tracks cached ahead"). It only decides what to fetch
+ * The read-ahead window (previous + current + next N, "Songs cached ahead"). It only decides what to fetch
  * ahead; whatever is fetched stays in the one cache until its keep-until. The format follows the network at each
  * request (never free space); on Wi-Fi an Opus copy in the window is replaced by the original before it plays.
  * "Keep queue offline" is an add ([OfflineLibrary]), not part of the window.

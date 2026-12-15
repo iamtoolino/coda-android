@@ -5,8 +5,10 @@ import dev.coda.core.subsonic.Song
 /** One entry of an album's track list: a disc heading (multi-disc albums only) or a track row. */
 sealed interface AlbumRow {
     data class Disc(val disc: Int, val title: String?, val trackCount: Int, val seconds: Int) : AlbumRow {
-        /** Spec 5.2 header: "DISC 1 · 7 TRACKS · 43 MIN". */
-        val label: String get() = "DISC $disc · $trackCount ${if (trackCount == 1) "TRACK" else "TRACKS"} · ${(seconds / 60).coerceAtLeast(if (seconds > 0) 1 else 0)} MIN"
+        /** "DISC 1 · 7 SONGS · 43M" (BP-U-16). */
+        val label: String get() = listOfNotNull("Disc $disc", songCount(trackCount), CollectionLength.of(seconds)).joinToString(" · ").uppercase()
+        /** [label] as TalkBack says it: "Disc 1, 7 songs, 43 minutes". */
+        val spokenLabel: String get() = listOfNotNull("Disc $disc", songCount(trackCount), CollectionLength.spoken(seconds)).joinToString(", ")
     }
     data class Track(val index: Int, val song: Song) : AlbumRow
 }
@@ -32,11 +34,5 @@ object AlbumSections {
             start = end
         }
         return rows
-    }
-
-    /** "2 h 20 min" for long albums, "43 min" otherwise (rounded down, at least 1 min). */
-    fun duration(seconds: Int): String {
-        val minutes = (seconds / 60).coerceAtLeast(1)
-        return if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min"
     }
 }

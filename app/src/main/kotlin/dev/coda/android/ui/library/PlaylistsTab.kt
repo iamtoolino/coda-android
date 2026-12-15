@@ -44,8 +44,8 @@ import java.time.Instant
 import kotlin.math.roundToInt
 
 /**
- * Playlists tab: the Albums/Artists chrome (backdrop, enter-always header with the count, sort chips) over the unchanged
- * playlist rows, which gain a "24 tracks · 1 h 32 min" line. Name sorts get letter sections and the fast-scroll thumb
+ * Playlists tab: the Albums/Artists chrome (backdrop, enter-always header with the count, sort chips) over the
+ * playlist rows with their "24 songs · 1h 32m" line. Name sorts get letter sections and the fast-scroll thumb
  * from 60 playlists up.
  */
 @Composable
@@ -109,7 +109,7 @@ internal fun PlaylistsTab(state: CollectionState, sort: PlaylistSort, fetcher: C
                     StateBlock(Icons.Default.QueueMusic, "No playlists", "Save the queue as a playlist to see it here.")
                 }
                 sections.isEmpty() -> items(playlists.size, key = { playlists[it].id }, contentType = { "playlist" }) { i ->
-                    PlaylistRow(playlists[i], lines[i], fetcher, openPlaylist)
+                    PlaylistRow(playlists[i], lines[i], shown.spokenLines[i], fetcher, open = openPlaylist)
                 }
                 else -> sections.forEach { section ->
                     item(key = "section-${section.label}", contentType = "section") {
@@ -117,7 +117,7 @@ internal fun PlaylistsTab(state: CollectionState, sort: PlaylistSort, fetcher: C
                             countText = NumberFormat.getIntegerInstance().format(section.count))
                     }
                     items(section.count, key = { playlists[section.start + it].id }, contentType = { "playlist" }) { i ->
-                        PlaylistRow(playlists[section.start + i], lines[section.start + i], fetcher, openPlaylist)
+                        PlaylistRow(playlists[section.start + i], lines[section.start + i], shown.spokenLines[section.start + i], fetcher, open = openPlaylist)
                     }
                 }
             }
@@ -146,7 +146,9 @@ internal fun PlaylistsTab(state: CollectionState, sort: PlaylistSort, fetcher: C
 
 /** The tab's presentation of [source] for [sort] (and the phone's counts, [onPhone]): the order, its sections, each row's line. */
 internal class PlaylistsShown(val source: List<Playlist>, val sort: PlaylistSort, val onPhone: dev.coda.android.ui.offline.OnPhone?,
-    val playlists: List<Playlist>, val sections: List<LibrarySection>, val lines: List<String>) {
+    val playlists: List<Playlist>, val sections: List<LibrarySection>, val lines: List<String>,
+    /** [lines] as TalkBack says them. */
+    val spokenLines: List<String>) {
     fun isFor(source: List<Playlist>, sort: PlaylistSort, onPhone: dev.coda.android.ui.offline.OnPhone?) =
         this.source === source && this.sort == sort && this.onPhone === onPhone
 }
@@ -154,9 +156,11 @@ internal class PlaylistsShown(val source: List<Playlist>, val sort: PlaylistSort
 internal fun playlistsShown(source: List<Playlist>, sort: PlaylistSort, onPhone: dev.coda.android.ui.offline.OnPhone?,
     now: Instant = Instant.now()): PlaylistsShown {
     val playlists = PlaylistOrder.sort(sort, source)
-    // Offline, a playlist with tracks not here says how many are here ("21 of 23": kept or not); "1 of 2 tracks".
-    val lines = playlists.map { p -> PlaylistOrder.metadata(p, sort, now, tracks = onPhone?.playlist(p.id)?.let { "$it tracks" }) }
-    return PlaylistsShown(source, sort, onPhone, playlists, PlaylistOrder.sections(sort, playlists), lines)
+    // Offline, a playlist with songs not here says how many are here ("21 of 23": kept or not); "1 of 2 songs".
+    fun songs(p: Playlist) = onPhone?.playlist(p.id)?.let { "$it songs" }
+    return PlaylistsShown(source, sort, onPhone, playlists, PlaylistOrder.sections(sort, playlists),
+        playlists.map { PlaylistOrder.metadata(it, sort, now, songs = songs(it)) },
+        playlists.map { PlaylistOrder.metadataSpoken(it, sort, now, songs = songs(it)) })
 }
 
 /** [playlistsShown] on Dispatchers.Default (a large collection's sort and lines stay off Main). */
@@ -194,16 +198,16 @@ private fun rememberPlaylistsShown(source: List<Playlist>, sort: PlaylistSort, o
 /** The row as it was (cover, name, supporting line), now on the tab's backdrop and with the metadata line. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PlaylistRow(playlist: dev.coda.core.subsonic.Playlist, meta: String, fetcher: CoverArtFetcher, open: (String) -> Unit) {
+internal fun PlaylistRow(playlist: dev.coda.core.subsonic.Playlist, meta: String, spokenMeta: String, fetcher: CoverArtFetcher, tag: String = "list-playlist-${playlist.id}", open: (String) -> Unit) {
     val menus = dev.coda.android.ui.menu.LocalItemMenus.current
     val title = remember(playlist.name) { dev.coda.core.library.PlaylistName.parse(playlist.name) }
     ListItem(headlineContent = { Text(title.display, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(meta, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text(meta, Modifier.spokenText(spokenMeta), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingContent = { Box {
             CoverImage(fetcher, playlist.coverArt, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)))
             PlaylistBadge(title, compact = true)
         } },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.testTag("list-playlist-${playlist.id}").combinedClickable(onClick = { open(playlist.id) },
+        modifier = Modifier.testTag(tag).combinedClickable(onClick = { open(playlist.id) },
             onLongClick = { menus?.playlist(playlist) }, onLongClickLabel = "Playlist actions"))
 }

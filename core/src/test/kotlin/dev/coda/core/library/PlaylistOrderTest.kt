@@ -16,7 +16,7 @@ class PlaylistOrderTest {
     private fun ids(sort: PlaylistSort, list: List<Playlist>) = PlaylistOrder.sort(sort, list, us).map { it.id }
 
     @Test fun labelsAreTheApprovedOnes() {
-        assertEquals(listOf("Name", "Recently changed", "Recently created", "Most tracks", "Longest"), PlaylistSort.entries.map { it.label })
+        assertEquals(listOf("Name", "Recently changed", "Recently created", "Most songs", "Longest"), PlaylistSort.entries.map { it.label })
         assertEquals(PlaylistSort.NAME, PlaylistSort.entries.first())
     }
 
@@ -59,25 +59,6 @@ class PlaylistOrderTest {
         assertTrue(PlaylistOrder.sections(PlaylistSort.NAME, sorted.drop(1)).isEmpty())
     }
 
-    @Test fun durationRoundsToTheMinute() {
-        assertNull(PlaylistOrder.duration(null)); assertNull(PlaylistOrder.duration(0))
-        assertEquals("1 min", PlaylistOrder.duration(5))
-        assertEquals("1 min", PlaylistOrder.duration(89))
-        assertEquals("2 min", PlaylistOrder.duration(90))
-        assertEquals("59 min", PlaylistOrder.duration(59 * 60))
-        assertEquals("1 h", PlaylistOrder.duration(3600))
-        assertEquals("1 h 32 min", PlaylistOrder.duration(92 * 60))
-        assertEquals("2 h", PlaylistOrder.duration(7200 + 20))
-        assertEquals("1 h", PlaylistOrder.duration(3570)) // 59.5 min rounds up to the hour
-    }
-
-    @Test fun tracksArePluralised() {
-        assertEquals("0 tracks", PlaylistOrder.tracks(0, us))
-        assertEquals("1 track", PlaylistOrder.tracks(1, us))
-        assertEquals("24 tracks", PlaylistOrder.tracks(24, us))
-        assertEquals("1,204 tracks", PlaylistOrder.tracks(1204, us))
-    }
-
     @Test fun relativeTime() {
         fun ago(seconds: Long) = PlaylistOrder.relativeTime(now.minusSeconds(seconds), now)
         assertEquals("just now", ago(0)); assertEquals("just now", ago(59)); assertEquals("just now", ago(-3600))
@@ -93,15 +74,16 @@ class PlaylistOrderTest {
     @Test fun metadataLine() {
         val p = playlist("p", tracks = 24, seconds = 92 * 60, changed = "2026-10-23T12:00:00Z", created = "2026-09-28T12:00:00Z")
         fun line(sort: PlaylistSort, playlist: Playlist = p) = PlaylistOrder.metadata(playlist, sort, now, us)
-        assertEquals("24 tracks · 1 h 32 min", line(PlaylistSort.NAME))
-        assertEquals("24 tracks · 1 h 32 min", line(PlaylistSort.TRACKS))
-        assertEquals("24 tracks · 1 h 32 min", line(PlaylistSort.LONGEST))
-        assertEquals("24 tracks · 1 h 32 min · 3 days ago", line(PlaylistSort.CHANGED))
-        assertEquals("24 tracks · 1 h 32 min · 4 weeks ago", line(PlaylistSort.CREATED))
-        assertEquals("1 track · 3 min", line(PlaylistSort.NAME, playlist("one", tracks = 1, seconds = 180)))
-        assertEquals("0 tracks", line(PlaylistSort.NAME, playlist("empty", tracks = null, seconds = null)))
+        assertEquals("24 songs · 1h 32m", line(PlaylistSort.NAME))
+        assertEquals("24 songs · 1h 32m", line(PlaylistSort.TRACKS))
+        assertEquals("24 songs · 1h 32m", line(PlaylistSort.LONGEST))
+        assertEquals("24 songs · 1h 32m · 3 days ago", line(PlaylistSort.CHANGED))
+        assertEquals("24 songs · 1h 32m · 4 weeks ago", line(PlaylistSort.CREATED))
+        assertEquals("1 song · 3m", line(PlaylistSort.NAME, playlist("one", tracks = 1, seconds = 180)))
+        assertEquals("24 songs, 1 hour 32 minutes", PlaylistOrder.metadataSpoken(p, PlaylistSort.NAME, now, us))
+        assertEquals("0 songs", line(PlaylistSort.NAME, playlist("empty", tracks = null, seconds = null)))
         // Missing or unreadable dates drop only the time part.
-        assertEquals("24 tracks · 1 h 32 min", line(PlaylistSort.CHANGED, p.copy(changed = null)))
-        assertEquals("24 tracks · 1 h 32 min", line(PlaylistSort.CREATED, p.copy(created = "garbage")))
+        assertEquals("24 songs · 1h 32m", line(PlaylistSort.CHANGED, p.copy(changed = null)))
+        assertEquals("24 songs · 1h 32m", line(PlaylistSort.CREATED, p.copy(created = "garbage")))
     }
 }

@@ -18,6 +18,7 @@
 | BP-U-13 | Motion follows the system animation setting. With animations off, states change directly. |
 | BP-U-14 | Colours and sizes come from `design/tokens.json`. |
 | BP-U-15 | Standard Material 3 and platform components come first. A custom control needs a reason, stated where it is built. |
+| BP-U-16 | Album, playlist and queue lengths are rounded to the nearest minute and written "1h 18m". |
 
 ## Accessibility
 
@@ -32,10 +33,27 @@
 | ID | Rule |
 |---|---|
 | BP-U-30 | Offline, lists show what is on the phone, and Play takes only those songs. |
-| BP-U-31 | Only complete albums hides albums with missing songs from offline lists, in the app and in Android Auto. An album whose track total is unknown counts as incomplete. |
+| BP-U-31 | Only complete albums hides albums with missing songs from offline lists, in the app and in Android Auto. An album whose song total is unknown counts as incomplete. |
 | BP-U-33 | Offline, a playlist shows as soon as one of its songs is on the phone. With Only complete albums on, it needs at least half of its songs and at least 3. Prefer offline playlists always show. |
 | BP-U-34 | If a refresh fails while a list is on screen, the list stays and Coda tries again later without a message. |
 | BP-U-32 | Cached content stays visible while it refreshes. |
+
+## Home
+
+| ID | Rule |
+|---|---|
+| BP-U-60 | A shelf's heading opens the full list in the same order. An empty shelf isn't shown. |
+| BP-U-61 | Album shelves move by whole pages, at most four, and fill the width in every layout. No cover is cut off, and an incomplete last page or second row is left to the full list. A shelf has a gap only when there are too few albums to fill it. |
+| BP-U-62 | The playing album isn't shown in Home's Recently Played. Other shelves keep it and mark it. |
+| BP-U-63 | An album that can be resumed shows its progress on its cover in Recently Played. |
+
+## Now Playing
+
+| ID | Rule |
+|---|---|
+| BP-U-70 | Nothing moves when the song changes. Long titles and names are cut off. |
+| BP-U-71 | The album's stars show only while the song is part of an album group in the queue. Their space stays. |
+| BP-U-72 | The format line shows a cloud while the song is streamed. Waiting and error messages use the same line. |
 
 ## Favourites
 

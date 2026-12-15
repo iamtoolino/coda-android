@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
+import dev.coda.android.ui.common.kickerStyle
 import dev.coda.android.CodaApp
 import dev.coda.android.R
 import dev.coda.android.session.*

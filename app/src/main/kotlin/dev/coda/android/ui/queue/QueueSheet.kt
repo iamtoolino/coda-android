@@ -1,5 +1,8 @@
 package dev.coda.android.ui.queue
 
+import dev.coda.android.ui.common.spokenText
+import dev.coda.core.library.songCount
+import dev.coda.core.library.CollectionLength
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Spring
@@ -275,7 +278,7 @@ fun QueueSheet(controller: MediaController, revision: Int, fetcher: CoverArtFetc
     // U3: moves are said by a polite live region (announceForAccessibility is deprecated on API 36).
     var moved by remember { mutableStateOf<String?>(null) }
     fun announce(position: Int, album: Boolean = false) {
-        val text = "${if (album) "Album" else "Track"} moved to position ${position + 1}"
+        val text = "${if (album) "Album" else "Song"} moved to position ${position + 1}"
         // The same words twice must still change the region: a trailing full stop is not spoken.
         moved = if (moved == text) "$text." else text
     }
@@ -379,7 +382,7 @@ fun QueueSheet(controller: MediaController, revision: Int, fetcher: CoverArtFetc
     // "All 40 ready offline until Sat": the earliest keep-until of the queue's tracks, only once everything is on the phone.
     val queueUntil = remember(queueSongs, queueOnPhone) { if (queueSongs.isNotEmpty() && queueOnPhone >= queueSongs.size) library?.status(null, queueSongs)?.let {
         if (it.untilSpaceRunsLow) "space runs low" else it.availableUntil?.let { wall -> dev.coda.core.cache.DownloadLines.day(wall) } } else null }
-    // The counts the lines show are the queue's entries, as in "40 tracks" (a duplicate counts twice); the load itself takes distinct tracks.
+    // The counts the lines show are the queue's entries, as in "40 songs" (a duplicate counts twice); the load itself takes distinct songs.
     val entriesOnPhone = entries.count { it.songId in cachedSongs }
     // The sheet's own gestures are off, so no touch or scroll on the body can ever move it in any phase. Only the
     // handle and the "Queue" header drive this offset: they drag the sheet down, and a far or fast release hides it.
@@ -407,14 +410,15 @@ fun QueueSheet(controller: MediaController, revision: Int, fetcher: CoverArtFetc
                 Row(Modifier.fillMaxWidth().background(QueueSurface).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Queue", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-                        val minutes = entries.sumOf { it.durationMs } / 60000
+                        val totalMs = entries.sumOf { it.durationMs }
                         val cached = entries.count { it.songId in cachedSongs }
-                        val length = if (entries.isEmpty()) "0 min" else if (minutes < 60) "${minutes.coerceAtLeast(1)} min" else "${minutes / 60} h ${minutes % 60} min"
                         // While the queue downloads its header says so, with a 3 dp bar under it.
                         val running = downloads.queue
                         val line = dev.coda.core.cache.DownloadLines.queueHeader(queueSongs.size, queueOnPhone, downloads, cached)
-                        // While the queue loads, the length makes room: "40 tracks · Caching 26 of 40".
-                        Text(listOf("${entries.size} ${if (entries.size == 1) "track" else "tracks"}", if (running != null) "" else length, line).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.testTag("queueHeaderLine"), fontSize = 12.sp,
+                        // While the queue loads, the length makes room: "40 songs · Caching 26 of 40".
+                        fun parts(length: String?) = listOfNotNull(songCount(entries.size), length.takeIf { running == null }, line.ifEmpty { null })
+                        Text(parts(CollectionLength.ofMs(totalMs)).joinToString(" · "), Modifier.testTag("queueHeaderLine")
+                            .spokenText(parts(CollectionLength.spokenMs(totalMs)).joinToString(", ")), fontSize = 12.sp,
                             color = if (running != null) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .65f))
                         if (running != null) LinearProgressIndicator({ running.onPhone / running.total.coerceAtLeast(1).toFloat() },
                             Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp).testTag("queueDownloadBar"), color = MaterialTheme.colorScheme.primary,
@@ -464,7 +468,7 @@ fun QueueSheet(controller: MediaController, revision: Int, fetcher: CoverArtFetc
                 // The playback service publishes the hint from the shared download state, like the Offline notice.
                 if (controller.sessionExtras.getBoolean(dev.coda.android.playback.QUEUE_WAITS_FOR_WIFI))
                     WaitingForWifiHint(controller.sessionExtras.getString("cacheProgress").orEmpty())
-                if (offline) Text("Offline · ${entries.count { it.songId in cachedSongs }} tracks on this phone will play", Modifier.background(QueueSurface).padding(horizontal = 20.dp, vertical = 8.dp), fontSize = 12.sp)
+                if (offline) Text("Offline · ${songCount(entries.count { it.songId in cachedSongs })} on this phone will play", Modifier.background(QueueSurface).padding(horizontal = 20.dp, vertical = 8.dp), fontSize = 12.sp)
                 }
                 if (entries.isEmpty()) Text("Queue is empty\nPlay an album or a song to start", Modifier.padding(24.dp))
                 Box(Modifier.fillMaxWidth().weight(1f).background(QueueSurface).onGloballyPositioned { listBounds = it.boundsInRoot() }
@@ -524,7 +528,7 @@ fun QueueSheet(controller: MediaController, revision: Int, fetcher: CoverArtFetc
                                 val modifier = Modifier.animateItem().background(QueueSurface).onGloballyPositioned { bounds[cell.key] = it.boundsInRoot() }
                                 // U1: the row's one TalkBack stop (the node that names the track) carries its actions and state.
                                 val rowSemantics = Modifier.testTag(if (group == null) "queueRow-${cell.entry.id}" else "queueGroup-${cell.entry.id}")
-                                    .semantics { customActions = actions; if (group != null) heading() else stateDescription = if (at < current) "Played" else if (at == current) "Current track" else "Queued" }
+                                    .semantics { customActions = actions; if (group != null) heading() else stateDescription = if (at < current) "Played" else if (at == current) "Current song" else "Queued" }
                                 QueueSwipe(modifier, drag == null, { removeRange(at until at + (group?.entries?.size ?: 1), if (group == null) "Removed from queue" else "Removed album from queue") }) {
                                     Box(Modifier.background(QueueSurface).then(if (ghost) Modifier.alpha(.35f) else Modifier).drawWithContent {
                                         if (!lifted || ghost) { drawContent(); if (washed) drawRect(Color.White.copy(alpha = .04f)) }
@@ -639,7 +643,7 @@ private fun QueueTrack(entry: QueueEntry, played: Boolean, current: Boolean, sta
                 guard.onCancel()
             }
         }
-        .clickable(onClickLabel = "Play track") { if (guard.shouldRunTap()) latestPlay() }
+        .clickable(onClickLabel = "Play song") { if (guard.shouldRunTap()) latestPlay() }
         .heightIn(min = 52.dp).padding(horizontal = 20.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         TrackListTrackLabel(fetcher, entry.coverArtId, entry.title, entry.artist, entry.trackNumber, entry.discNumber, multiDisc, standalone, current, accent.text,
             Modifier.weight(1f).alpha(if (unavailable || played) .45f else 1f))

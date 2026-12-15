@@ -50,9 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.coda.android.session.ServerCheck
+import dev.coda.android.ui.common.kickerStyle
 import dev.coda.android.ui.theme.LoginAccent
 
 // Sign-in look (mockup v3 lg1-login.html): see-through glass fields, cyan roles from LoginTheme, danger for errors.
@@ -64,10 +64,6 @@ private val Online = Color(0xFF5BC27A)
 /** Caution (tokens.json color.caution, from the logo's gold): the no-encryption notice's icon and ring. */
 internal val Caution = Color(0xFFF2C46B)
 private val FieldShape = RoundedCornerShape(16.dp)
-
-/** Kicker: 11.5/14 700, +0.12 em, caps. */
-@Composable internal fun kickerStyle(): TextStyle = MaterialTheme.typography.labelSmall.copy(
-    fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.12.em)
 
 /**
  * A sign-in field: filled, no indicator line, radius 16 (login and re-login only), at least 60 dp tall so it grows

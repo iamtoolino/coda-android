@@ -2,6 +2,7 @@ package dev.coda.core.library
 
 import dev.coda.core.playback.QueueEntry
 import dev.coda.core.subsonic.*
+import dev.coda.core.sync.ResumeProgress
 import dev.coda.core.sync.resumeProgress
 import org.junit.Assert.*
 import org.junit.Test
@@ -22,36 +23,30 @@ class AlbumSectionsTest {
         val rows = AlbumSections.rows(songs)
         assertEquals(6, rows.size)
         val first = rows[0] as AlbumRow.Disc
-        assertEquals("DISC 1 · 2 TRACKS · 10 MIN", first.label)
+        assertEquals("DISC 1 · 2 SONGS · 10M", first.label)
         assertEquals("Studio", first.title)
         assertEquals(listOf("1", "2"), listOf(rows[1], rows[2]).map { (it as AlbumRow.Track).song.id })
         val second = rows[3] as AlbumRow.Disc
-        assertEquals("DISC 2 · 2 TRACKS · 19 MIN", second.label)
+        assertEquals("DISC 2 · 2 SONGS · 19M", second.label)
         assertEquals("Live", second.title)
         // Track rows keep their index into the full list, so tapping a row plays from the right song.
         assertEquals(listOf(2, 3), listOf(rows[4], rows[5]).map { (it as AlbumRow.Track).index })
         assertEquals(2, AlbumSections.discCount(songs))
     }
 
-    @Test fun singularTrackAndDurationFormatting() {
+    @Test fun singularSongAndSpokenLabel() {
         val rows = AlbumSections.rows(listOf(song("1", 1, 1, 30), song("2", 2, 1, 30)))
-        assertEquals("DISC 1 · 1 TRACK · 1 MIN", (rows[0] as AlbumRow.Disc).label)
-        assertEquals("43 min", AlbumSections.duration(43 * 60 + 5))
-        assertEquals("2 h 20 min", AlbumSections.duration(140 * 60))
+        assertEquals("DISC 1 · 1 SONG · 1M", (rows[0] as AlbumRow.Disc).label)
+        assertEquals("Disc 1, 1 song, 1 minute", (rows[0] as AlbumRow.Disc).spokenLabel)
     }
 
-    @Test fun resumeProgressForSingleAndMultiDiscAlbums() {
-        val single = (1..12).map { song("s$it", 1, it, 300) }
-        val a = resumeProgress(single, "s5")!!
-        assertEquals(5, a.trackNumber); assertEquals(12, a.trackCount); assertNull(a.disc)
-        assertEquals(8 * 300, a.remainingSeconds)
-        assertEquals(4f / 12f, a.fraction, 1e-4f)
-        assertEquals("5 of 12 · 40 min left", a.subtitle)
-        val multi = listOf(song("1", 1, 1, 1800), song("2", 1, 2, 1800), song("3", 2, 1, 1860))
-        val b = resumeProgress(multi, "3")!!
-        assertEquals(2, b.disc)
-        assertEquals("Disc 2 · 31 min left", b.subtitle)
-        assertNull("A resume target that is not on the album gives no progress", resumeProgress(single, "gone"))
+    /** BP-U-63 */
+    @Test fun resumeProgressCountsTheSongsBeforeTheOneToResume() {
+        val songs = (1..12).map { song("s$it", 1, it, 300) }
+        assertEquals(ResumeProgress(4, 12, 4f / 12f), resumeProgress(songs, "s5"))
+        assertEquals("by playing time, across discs", ResumeProgress(2, 3, .5f),
+            resumeProgress(listOf(song("1", 1, 1, 900), song("2", 1, 2, 900), song("3", 2, 1, 1800)), "3"))
+        assertNull("a song that is not on the album gives no progress", resumeProgress(songs, "gone"))
     }
 
     @Test fun groupRemovalIncludesAllVisibleOccurrences() {

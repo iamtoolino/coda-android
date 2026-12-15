@@ -43,13 +43,11 @@ interface TreeSource {
     suspend fun getPlaylist(id: String): PlaylistPage
     suspend fun getBookmarks(): List<Bookmark>
     suspend fun search3(query: String, artistCount: Int, albumCount: Int, songCount: Int): SearchResults
-    /** Home offers Continue Listening (server bookmarks). The phone has none offline, so it hides the shelf, as its Home does. */
+    /** Home offers Continue Listening (server bookmarks). The phone has none offline, so it hides the shelf. */
     val continueListening: Boolean get() = true
     /** A playlist's subtitle. */
-    fun playlistSongs(playlist: Playlist): String? = playlist.songCount?.let(::songsLine)
+    fun playlistSongs(playlist: Playlist): String? = playlist.songCount?.let { songCount(it) }
 }
-
-internal fun songsLine(n: Int) = if (n == 1) "1 song" else "$n songs"
 
 /** Every favourite album, in the app's order ([AlbumOrder.favourites]: it needs the whole list). [page]: size, offset. */
 suspend fun allFavourites(page: suspend (size: Int, offset: Int) -> AlbumListPage): List<Album> {

@@ -69,9 +69,9 @@ class DownloadLinesTest {
     }
 
     @Test fun snackbarNamesHowLongLoadedTracksStay() {
-        assertEquals("Caching 7 tracks · offline for 3 days", DownloadLines.queueLoadMessage(7, "3 days"))
-        assertEquals("Caching 1 track · offline for 12 hours", DownloadLines.queueLoadMessage(1, "12 hours"))
-        assertEquals("Caching 7 tracks · offline until space runs low", DownloadLines.queueLoadMessage(7, null))
+        assertEquals("Caching 7 songs · offline for 3 days", DownloadLines.queueLoadMessage(7, "3 days"))
+        assertEquals("Caching 1 song · offline for 12 hours", DownloadLines.queueLoadMessage(1, "12 hours"))
+        assertEquals("Caching 7 songs · offline until space runs low", DownloadLines.queueLoadMessage(7, null))
         // Short enough for the Night snackbar's Short duration (<= 50 characters) even for a long queue.
         assertTrue(DownloadLines.queueLoadMessage(9999, null).length <= 50)
     }

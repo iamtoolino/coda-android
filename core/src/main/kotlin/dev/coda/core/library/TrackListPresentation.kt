@@ -21,6 +21,14 @@ object TrackListPresentation {
         else run.range.map { dev.coda.core.playback.AlbumSequenceGroup(it..it, run.albumId) }
     }
 
+    /** Whether the song at [index] of [size] belongs to an album group (BP-U-71). Two neighbours on each side decide it. */
+    fun inAlbumGroup(index: Int, size: Int, albumIdAt: (Int) -> String?): Boolean {
+        if (index !in 0 until size) return false
+        val from = maxOf(0, index - 2)
+        return presentationRuns((from..minOf(size - 1, index + 2)).map(albumIdAt))
+            .any { index - from in it.range && it.range.first != it.range.last }
+    }
+
     fun canShufflePlaylist(groups: List<PlaylistGroup>): Boolean = groups.size >= 2
 
     fun playlistGroups(songs: List<Song>): List<PlaylistGroup> =

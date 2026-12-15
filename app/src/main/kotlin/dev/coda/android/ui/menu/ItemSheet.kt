@@ -87,7 +87,7 @@ internal fun ItemSheet(
     tag: String = "itemSheet",
     /** The sheet's own snackbar: the sheet is a window above the shell, so a notice from inside it shows here. */
     snackbar: SnackbarHostState? = null,
-    /** An entry's secondary line (Resume album's "Track 5 · Title"). */
+    /** An entry's secondary line (Resume album's "Song 5 · Title"). */
     detail: (MenuAction) -> String? = { null },
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

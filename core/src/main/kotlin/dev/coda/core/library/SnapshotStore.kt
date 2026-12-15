@@ -7,11 +7,11 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
-/** Home shelves that survive a restart (the Continue Listening shelf is rebuilt from bookmarks). */
+/** Home's shelves that survive a restart; the favourites have a page of their own ([SnapshotStore.favourites]). */
 @Serializable
 data class HomeShelves(
-    val albums: List<Album> = emptyList(), val recentReleases: List<Album> = emptyList(),
-    val recentlyPlayed: List<Album> = emptyList(), val playlists: List<Playlist> = emptyList(),
+    val albums: List<Album> = emptyList(), val recentlyPlayed: List<Album> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
 )
 
 @Serializable internal data class AlbumSnapshot(val album: Album, val songs: List<Song>)
@@ -126,7 +126,7 @@ class SnapshotStore(private val pages: PageStore) {
                 runCatching { json.decodeFromString<PlaylistSnapshot>(text) }.getOrNull()?.let { addAll(it.entries); return@forEach }
                 runCatching { json.decodeFromString<PlaylistsSnapshot>(text) }.getOrNull()?.let { return@forEach }
                 runCatching { json.decodeFromString<HomeShelves>(text) }.getOrNull()?.let {
-                    addAll(it.albums); addAll(it.recentReleases); addAll(it.recentlyPlayed)
+                    addAll(it.albums); addAll(it.recentlyPlayed)
                 }
             }
     }

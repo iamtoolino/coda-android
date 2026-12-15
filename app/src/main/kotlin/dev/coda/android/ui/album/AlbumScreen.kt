@@ -180,13 +180,13 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
                 ResumeRow(resumeIndex, songs, accent, ready) { resumePlay(resumeIndex) }
             }
             if (state.failed && state.page == null) item {
-                dev.coda.android.ui.offline.CantLoadBlock("Couldn't load tracks", "Check your connection and try again.", retry)
+                dev.coda.android.ui.offline.CantLoadBlock("Couldn't load songs", "Check your connection and try again.", retry)
             }
             if (state.loading && state.page == null) items(6) {
                 SkeletonText(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp))
             }
             if (!state.loading && !state.failed && songs.isEmpty()) item {
-                StateBlock(Icons.Default.MusicOff, "No tracks", null)
+                StateBlock(Icons.Default.MusicOff, "No songs", null)
             }
             items(rows, key = ::albumRowKey,
                 contentType = { it::class }) { row ->
@@ -200,7 +200,7 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
                     .background(if (current) Color.White.copy(alpha = .07f) else Color.Transparent)
                     .combinedClickable(enabled = ready || missing, onClickLabel = "Play", onClick = { if (missing) notice(dev.coda.android.ui.offline.NOT_ON_PHONE) else play(index) },
                         onLongClick = { menus?.track(song, dev.coda.android.ui.menu.TrackMenuContext(onAlbumPage = true)) },
-                        onLongClickLabel = "Track actions").heightIn(min = 48.dp).padding(vertical = 8.dp, horizontal = 12.dp)
+                        onLongClickLabel = "Song actions").heightIn(min = 48.dp).padding(vertical = 8.dp, horizontal = 12.dp)
                     .then(if (missing) Modifier.alpha(dev.coda.android.ui.offline.MISSING_ALPHA).semantics { stateDescription = dev.coda.android.ui.offline.NOT_ON_PHONE } else Modifier)
                     .testTag("track-${song.id}"), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(28.dp), contentAlignment = Alignment.CenterEnd) {
@@ -213,7 +213,7 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
                         if (song.artistName != detail.artistName) Text(song.artistName, fontSize = 12.5.sp, lineHeight = 16.sp, color = Text2,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    // One stop per row; the row's long-press action ("Track actions") opens the same sheet.
+                    // One stop per row; the row's long-press action ("Song actions") opens the same sheet.
                     IconButton(onClick = { menus?.track(song, dev.coda.android.ui.menu.TrackMenuContext(onAlbumPage = true)) },
                         Modifier.testTag("track-menu-${song.id}").decorative()) { Icon(Icons.Default.MoreVert, "Actions for ${song.title}") }
                     TrackDuration(song.duration?.let { "${it/60}:${(it%60).toString().padStart(2, '0')}" }.orEmpty(), Text3, seconds = song.duration?.toLong())
@@ -286,26 +286,24 @@ private fun ResumeRow(index: Int, songs: List<Song>, accent: AccentState, ready:
     Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
         .background(accent.container).testTag("albumResume")
         .clickable(enabled = ready, role = Role.Button, onClick = resume)
-        .semantics { contentDescription = "Resume whole album from track ${index + 1}, ${song.title}" }
+        .semantics { contentDescription = "Resume whole album from song ${index + 1}, ${song.title}" }
         .heightIn(min = 64.dp).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.History, null, tint = accent.text)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text("Resume album", fontWeight = FontWeight.SemiBold)
-            Text("Track ${index + 1} · ${song.title}", color = Text2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Song ${index + 1} · ${song.title}", color = Text2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-internal fun albumDuration(seconds: Int): String = if (seconds in 1..59) "1 min" else "${seconds / 60} min"
-
-/** Spec 5.2: 12 sp caps heading with a disc icon ("DISC 1 · 7 TRACKS · 43 MIN"), 14 dp above, plus the disc's own title. */
+/** A 12 sp caps heading with a disc icon ("DISC 1 · 7 SONGS · 43M"), 14 dp above, plus the disc's own title. */
 @Composable
 private fun DiscHeader(row: AlbumRow.Disc, accent: AccentState) {
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp).testTag("disc-${row.disc}")
         .semantics(mergeDescendants = true) { heading() }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Album, null, Modifier.size(16.dp), tint = accent.text)
-            Text(row.label, Modifier.padding(start = 8.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+            Text(row.label, Modifier.padding(start = 8.dp).spokenText(row.spokenLabel), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         row.title?.let { Text(it, Modifier.padding(start = 24.dp, top = 2.dp), fontSize = 13.sp, color = accent.text, maxLines = 1, overflow = TextOverflow.Ellipsis) }

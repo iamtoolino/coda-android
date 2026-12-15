@@ -1,15 +1,30 @@
 package dev.coda.android.playback
 
+import android.os.Bundle
+import dev.coda.core.cache.CacheRules
 import dev.coda.core.playback.*
 
 /** What the Now Playing format chip needs, gathered on the main thread; no URLs, tokens or hostnames. */
 data class AudioDetailsInput(
     val serverSuffix: String?,
-    val source: TrackSource,
+    /** Null when only the item's metadata is known (nothing plays, e.g. at the queue's end): nothing streams. */
+    val source: TrackSource?,
     val engine: EngineDetails?,
-    /** The server's song bitRate in kbps (`getSong`), used only when the decoder reports none (FLAC, Ogg Opus originals). */
+    /** The server's song bitRate in kbps (`getSong`), used only when the decoder reports none (Ogg Opus originals). */
     val serverBitRateKbps: Int? = null,
-)
+    /** The server's bit depth and sample rate of the original. */
+    val bitDepth: Int? = null,
+    val sampleRateHz: Int? = null,
+) {
+    companion object {
+        /** From the current item's extras alone (the keys [QueueMediaItems] and [CodaPlayer.mediaItem] write). */
+        fun ofMetadata(extras: Bundle) = AudioDetailsInput(extras.getString("formatName"), source = null, engine = null,
+            serverBitRateKbps = extras.intOrNull("bitRate"), bitDepth = extras.intOrNull("bitDepth"), sampleRateHz = extras.intOrNull("sampleRate"))
+    }
+}
+
+/** An item's number extra; null where it has none. */
+internal fun Bundle.intOrNull(key: String): Int? = if (containsKey(key)) getInt(key) else null
 
 /** Pure formatting of the chip text, so it is unit-testable. */
 object AudioDetailsFormat {
@@ -23,12 +38,12 @@ object AudioDetailsFormat {
     /** True when this is an Opus transcode; decoded codec evidence beats the source/filename (a server may ignore format=opus). */
     fun isOpusTranscode(input: AudioDetailsInput): Boolean {
         val codec = codecName(input.engine?.codecMime)
-        return input.source.transcodeFormat != null && (codec == null || codec == "Opus")
+        return input.source?.transcodeFormat != null && (codec == null || codec == "Opus")
     }
 
     /**
      * Bitrate in kbps: the decoder's value, else 128 for an Opus transcode (Ogg Opus reports none, streamed or cached), else the
-     * server's own bitRate for the song (FLAC and Ogg Opus originals report none either). The server's value describes the
+     * server's own bitRate for the song (Ogg Opus originals report none either). The server's value describes the
      * original, so a transcode never uses it. A missing or zero server value is no value.
      */
     fun bitrateKbps(input: AudioDetailsInput): Int? {
@@ -38,15 +53,38 @@ object AudioDetailsFormat {
         return input.serverBitRateKbps?.takeIf { it > 0 }
     }
 
-    private fun codec(input: AudioDetailsInput) = codecName(input.engine?.codecMime)
-        ?: if (input.source.transcodeFormat != null) "Opus" else input.serverSuffix?.uppercase() ?: "Unknown"
+    // WAV and AIFF decode to raw PCM: the file type names them.
+    private fun codec(input: AudioDetailsInput) = (codecName(input.engine?.codecMime)?.takeIf { it != "PCM" || input.serverSuffix == null }
+        ?: if (input.source?.transcodeFormat != null) "Opus" else input.serverSuffix?.uppercase() ?: "Unknown")
+        .let { if (it == "AIF") "AIFF" else it }
 
-    /** Codec plus kbps for every format ("FLAC 912", "MP3 270", "Opus 128"); just the codec when no bitrate is known. */
-    fun playingFormat(input: AudioDetailsInput): String = listOfNotNull(codec(input), bitrateKbps(input)?.toString()).joinToString(" ")
+    private fun isLossless(codec: String) = codec == "PCM" || codec.lowercase() in CacheRules.LOSSLESS_SUFFIXES
 
-    /** What TalkBack reads for the chip: "FLAC, 912 kilobits per second". */
-    fun playingFormatSpoken(input: AudioDetailsInput): String =
-        listOfNotNull(codec(input), bitrateKbps(input)?.let { "$it kilobits per second" }).joinToString(", ")
+    /** 44100 as "44.1", 96000 as "96". */
+    private fun khz(hz: Int): String = java.math.BigDecimal(hz).movePointLeft(3).stripTrailingZeros().toPlainString()
+
+    /**
+     * The file that plays (BP-U-72): lossless as codec, bit depth and kHz ("FLAC 24/96"; "FLAC 44.1 kHz" without a depth),
+     * lossy as codec and kbps ("MP3 320", "Opus 128"). Just the codec when those values are unknown.
+     */
+    fun playingFormat(input: AudioDetailsInput): String {
+        val codec = codec(input)
+        val values = if (isLossless(codec)) input.sampleRateHz?.takeIf { it > 0 }?.let(::khz)
+            ?.let { khz -> input.bitDepth?.takeIf { it > 0 }?.let { "$it/$khz" } ?: "$khz kHz" } else bitrateKbps(input)?.toString()
+        return listOfNotNull(codec, values).joinToString(" ")
+    }
+
+    /** Whether the song plays from a stream, not from a file on the phone. */
+    fun streams(input: AudioDetailsInput): Boolean = input.source is TrackSource.Remote
+
+    /** [playingFormat] for TalkBack: "FLAC, 24 bit, 96 kilohertz", "Opus, 128 kilobits per second, streaming". */
+    fun playingFormatSpoken(input: AudioDetailsInput): String {
+        val codec = codec(input)
+        val values = if (isLossless(codec)) input.sampleRateHz?.takeIf { it > 0 }?.let(::khz)
+            ?.let { khz -> listOfNotNull(input.bitDepth?.takeIf { it > 0 }?.let { "$it bit" }, "$khz kilohertz") }
+            else bitrateKbps(input)?.let { listOf("$it kilobits per second") }
+        return (listOf(codec) + values.orEmpty() + listOfNotNull("streaming".takeIf { streams(input) })).joinToString(", ")
+    }
 }
 
 /** Process-wide read access for the UI: the playback service lives in the same process as the screens. */

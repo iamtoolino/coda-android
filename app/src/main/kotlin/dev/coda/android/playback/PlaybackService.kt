@@ -36,9 +36,11 @@ object PlaybackDependencies {
         require(item.mediaId.startsWith("song/"))
         QueueEntry(item.mediaId.removePrefix("song/"),
             id = item.mediaMetadata.extras?.getString("queueEntryId")?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() } ?: java.util.UUID.randomUUID(),
-            albumRating = item.mediaMetadata.extras?.takeIf { it.containsKey("albumRating") }?.getInt("albumRating"),
+            albumRating = item.mediaMetadata.extras?.intOrNull("albumRating"),
             formatName = item.mediaMetadata.extras?.getString("formatName"),
-            bitRate = item.mediaMetadata.extras?.takeIf { it.containsKey("bitRate") }?.getInt("bitRate"), title = item.mediaMetadata.title?.toString().orEmpty(),
+            bitRate = item.mediaMetadata.extras?.intOrNull("bitRate"),
+            bitDepth = item.mediaMetadata.extras?.intOrNull("bitDepth"),
+            sampleRate = item.mediaMetadata.extras?.intOrNull("sampleRate"), title = item.mediaMetadata.title?.toString().orEmpty(),
             artist = item.mediaMetadata.artist?.toString().orEmpty(), album = item.mediaMetadata.albumTitle?.toString().orEmpty(),
             durationMs = item.mediaMetadata.durationMs ?: 0,
             year = item.mediaMetadata.releaseYear, albumArtist = item.mediaMetadata.albumArtist?.toString(),
@@ -304,7 +306,8 @@ class PlaybackService : MediaLibraryService() {
         AudioDetailsHub.provider = provider@{
             val occurrence = controller.state.value.currentOccurrence ?: return@provider null
             AudioDetailsInput(serverSuffix = occurrence.entry.formatName, source = occurrence.item.source,
-                engine = controller.engineDetails(), serverBitRateKbps = occurrence.entry.bitRate)
+                engine = controller.engineDetails(), serverBitRateKbps = occurrence.entry.bitRate,
+                bitDepth = occurrence.entry.bitDepth, sampleRateHz = occurrence.entry.sampleRate)
         }
         // The controller closes its event channel on release. App scope lets the fan-out drain
         // the final occurrence invalidation after the service scope has been cancelled.
@@ -435,15 +438,16 @@ class PlaybackService : MediaLibraryService() {
                     indexedCache = cache; indexedRevision = revision; indexedQueue = queue
                 }
                 val waiting = controller.recovery.waiting
-                val seconds = waiting?.takeIf { it.scheduled }?.let { ((it.retryAtMs - android.os.SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0) } ?: 0
+                val seconds = waiting?.takeIf { it.scheduled }?.let { ((it.retryAtMs - android.os.SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0) } ?: -1
                 val source = controller.state.value.currentOccurrence?.item?.source
                 val metered = dev.coda.core.connectivity.StreamFormatPolicy.metered(monitor.state.value)
                 val offline = !monitor.state.value.available || waiting != null
-                val format = if (source?.transcodeFormat != null) "Opus 128" else "Original"
                 val seekable = SeekPolicy.isSeekable(source, controller.currentEntry?.songId in cachedSongs, engine.seeksInsideTranscodes())
                 val waveform = controller.currentEntry?.songId?.let { cache?.waveform(it) }
-                val signature = listOf(player.successorEntryId, waiting != null, seconds, metered, offline, seekable,
-                    source is TrackSource.CachedFile, format, queueProgress(), queueWaitsForWifi(), cachedSongs, controller.currentEntry?.songId, waveform)
+                // What the format chip shows can change within a song: the decoder answers late, a stream falls back to the original.
+                val format = controller.engineDetails()?.let { it.codecMime to it.bitrate }
+                val signature = listOf(source?.transcodeFormat, format, player.successorEntryId, waiting != null, seconds, metered, offline, seekable,
+                    source is TrackSource.CachedFile, queueProgress(), queueWaitsForWifi(), cachedSongs, controller.currentEntry?.songId, waveform)
                 if (signature != previous) {
                     player.refreshSeekCapability() // also picks up a newly known `timeOffset` capability
                     dev.coda.android.diag.BatteryLog.count(dev.coda.android.diag.BatteryIds.SESSION_EXTRAS)
@@ -454,7 +458,7 @@ class PlaybackService : MediaLibraryService() {
                         putFloatArray("waveform", waveform?.toFloatArray())
                         putString("waveformSongId", controller.currentEntry?.songId)
                         putBoolean("metered", metered); putBoolean("offline", offline)
-                        putBoolean("currentCached", source is TrackSource.CachedFile); putString("currentFormat", format)
+                        putBoolean("currentCached", source is TrackSource.CachedFile)
                         putString("cacheProgress", queueProgress()); putBoolean(QUEUE_WAITS_FOR_WIFI, queueWaitsForWifi()); putStringArrayList("cachedSongs", ArrayList(cachedSongs))
                     })
                     previous = signature

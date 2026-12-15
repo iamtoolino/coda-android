@@ -85,8 +85,8 @@ internal fun MiniPlayer(controller: MediaController, revision: Int, fetcher: Cov
         .semantics {
             contentDescription = "Now playing: $title by $artist"
             customActions = listOf(CustomAccessibilityAction(if (waiting) "Retry now" else if (playing) "Pause" else "Play") { controller.retryOrTogglePlayback(); true },
-                CustomAccessibilityAction("Next track") { controller.seekToNextMediaItem(); true },
-                CustomAccessibilityAction("Previous track") { controller.seekToPreviousMediaItem(); true },
+                CustomAccessibilityAction("Next song") { controller.seekToNextMediaItem(); true },
+                CustomAccessibilityAction("Previous song") { controller.seekToPreviousMediaItem(); true },
                 CustomAccessibilityAction("Open queue") { onQueue(); true })
         },
         shape = RoundedCornerShape(16.dp), color = Color.Transparent) {
@@ -102,7 +102,7 @@ internal fun MiniPlayer(controller: MediaController, revision: Int, fetcher: Cov
                     if (buffering || waiting) CircularProgressIndicator(Modifier.size(36.dp).testTag("miniPlayerSpinner"), color = accent.text, strokeWidth = 2.dp)
                 }
                 IconButton(onClick = { controller.seekToNextMediaItem() }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.SkipNext, "Next track")
+                    Icon(Icons.Default.SkipNext, "Next song")
                 }
             }
             Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp).height(2.5.dp)) {
@@ -157,7 +157,7 @@ private fun MiniTrackStrip(controller: MediaController, live: MediaMetadata, swi
         val shown = held?.let { controller.metadataAt(it.current) } ?: live
         val playing = held == null || held.current == controller.currentMediaItemIndex
         val subtitle = if (!playing) shown.artist?.toString().orEmpty()
-            else if (waiting) "Waiting for connection" else if (controller.playerError != null) "Can't play this track" else shown.artist?.toString().orEmpty()
+            else if (waiting) "Waiting for connection" else if (controller.playerError != null) "Can't play this song" else shown.artist?.toString().orEmpty()
         MiniTrack(shown, subtitle, if (playing && waiting) accent.text else quiet, fetcher, "miniTitle",
             if (swipe != null) Modifier.graphicsLayer { translationX = swipe.offset } else Modifier)
     }

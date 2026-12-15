@@ -23,6 +23,9 @@ class AccessibilityTest {
         assertEquals("3 of 5 stars", ratingState(3))
         assertEquals("Rated 4 of 5", albumCellState(4))
         assertNull(albumCellState(0))
+        val progress = dev.coda.core.sync.ResumeProgress(5, 12, .4f)
+        assertEquals("Rated 4 of 5, 5 of 12 songs played", albumCellState(4, resume = progress))
+        assertEquals("the playing album shows the speaker only", "Playing", albumCellState(0, playing = true, resume = progress))
     }
 
     @Test fun ratingActionsStepAndClear() {

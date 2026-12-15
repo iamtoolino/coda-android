@@ -77,7 +77,9 @@ internal fun albumGridIndex(albums: List<Album>, sections: List<dev.coda.core.li
 @Composable
 internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, fetcher: CoverArtFetcher, accent: AccentState,
     backdrop: TabBackdrop?, retry: () -> Unit, openAlbum: (Album) -> Unit, loadMore: () -> Unit, selectSort: (AlbumSort) -> Unit,
-    setDense: (Boolean) -> Unit, reshuffle: () -> Unit) {
+    setDense: (Boolean) -> Unit, reshuffle: () -> Unit,
+    /** By album id: the progress Recently Played shows on the covers (BP-U-63). */
+    resume: Map<String, dev.coda.core.sync.ResumeProgress> = emptyMap()) {
     val albums = state.albums
     val sections = state.sections
     val density = LocalDensity.current
@@ -153,7 +155,7 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
                 }
                 albums.isEmpty() -> item(key = "empty", span = full) { StateBlock(Icons.Default.Album, "No albums", "Navidrome hasn't indexed any albums yet.") }
                 sections.isEmpty() -> items(albums, key = { it.id }, contentType = { "album" }) { album ->
-                    AlbumGridTile(album, fetcher, dense, openAlbum, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = spring(stiffness = 600f)))
+                    AlbumGridTile(album, fetcher, dense, resume[album.id], openAlbum, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = spring(stiffness = 600f)))
                 }
                 else -> sections.forEachIndexed { s, section ->
                     item(key = "section-$s-${section.label}", span = full, contentType = "section") {
@@ -161,7 +163,7 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
                             NumberFormat.getIntegerInstance().format(section.count))
                     }
                     items(section.count, key = { albums[section.start + it].id }, contentType = { "album" }) { i ->
-                        AlbumGridTile(albums[section.start + i], fetcher, dense, openAlbum,
+                        AlbumGridTile(albums[section.start + i], fetcher, dense, resume[albums[section.start + i].id], openAlbum,
                             Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = spring(stiffness = 600f)))
                     }
                 }
@@ -243,14 +245,15 @@ private fun AlbumSortChips(sort: AlbumSort, select: (AlbumSort) -> Unit, reshuff
 /** Spec §2 tiles: 3 per row 13 / 17 title and 12 artist, 2 per row 14 / 18 and 12.5; both one line so rows align. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun AlbumGridTile(album: Album, fetcher: CoverArtFetcher, dense: Boolean, open: (Album) -> Unit, modifier: Modifier) {
+private fun AlbumGridTile(album: Album, fetcher: CoverArtFetcher, dense: Boolean, resume: dev.coda.core.sync.ResumeProgress?, open: (Album) -> Unit, modifier: Modifier) {
     val menus = dev.coda.android.ui.menu.LocalItemMenus.current
-    Column(modifier.testTag("grid-album-${album.id}").albumCell(currentRating(album.id, album.userRating))
+    Column(modifier.testTag("grid-album-${album.id}").albumCell(currentRating(album.id, album.userRating), resume = resume)
         .combinedClickable(onClick = { open(album) }, onClickLabel = "Open album", onLongClick = { menus?.album(album) },
         onLongClickLabel = "Album actions")) {
         Box {
             CoverImage(fetcher, album.artworkId, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(if (dense) 8.dp else 10.dp)))
             AlbumRatingBadge(currentRating(album.id, album.userRating), BadgeSize.Large)
+            CoverMark(playing = false, resume)
         }
         Text(album.name, Modifier.padding(top = if (dense) 6.dp else 8.dp), fontSize = if (dense) 13.sp else 14.sp,
             lineHeight = if (dense) 17.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = LibText1, maxLines = 1, overflow = TextOverflow.Ellipsis)

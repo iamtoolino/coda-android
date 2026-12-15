@@ -33,9 +33,9 @@ class PhoneActionsTest {
     }
 
     @Test fun theNoticesSayHowManyPlay() {
-        assertEquals("Playing the 7 tracks on this phone", playingOnPhone(7))
-        assertEquals("Playing the 1 track on this phone", playingOnPhone(1))
-        assertEquals("Added to queue: Bright · the 2 tracks on this phone", queuedOnPhone("Added to queue: Bright", 2))
+        assertEquals("Playing the 7 songs on this phone", playingOnPhone(7))
+        assertEquals("Playing the 1 song on this phone", playingOnPhone(1))
+        assertEquals("Added to queue: Bright · the 2 songs on this phone", queuedOnPhone("Added to queue: Bright", 2))
     }
 
     /** The actions follow what the views show, also after OFFLINE while the server is unreachable. */
@@ -88,15 +88,6 @@ class PhoneActionsTest {
         assertEquals(7, sectionedIndex(5, lead = 2))
         assertEquals(3, sectionedIndex(2, lead = 0, sections))
         assertEquals(6, sectionedIndex(3, lead = 1, sections))
-    }
-
-    // Home's keys follow its list (shelves only when they have items). A failed refresh adds no line.
-    @Test fun homesKeysFollowItsList() {
-        val album = listOf(dev.coda.core.subsonic.Album("al-1", "x"))
-        val state = dev.coda.android.ui.home.HomeState(albums = album, recentlyPlayed = album, loading = false, failed = true)
-        assertEquals(listOf("title", "handoff", "Recently Added Albums", "Recently Played"), dev.coda.android.ui.home.homeKeys(state))
-        assertEquals(listOf("title", "progress", "handoff", "Recently Added Albums", "Recent Releases", "Recently Played"),
-            dev.coda.android.ui.home.homeKeys(dev.coda.android.ui.home.HomeState()))
     }
 
     @Test fun keptSetsReSyncOnlyFromAFreshLivePage() {

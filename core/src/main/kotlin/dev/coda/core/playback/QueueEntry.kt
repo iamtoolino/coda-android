@@ -19,6 +19,9 @@ data class QueueEntry(
     val formatName: String? = null,
     /** The original's bitrate in kbit/s (`getSong` bitRate): picks the cache format. */
     val bitRate: Int? = null,
+    /** The original's bit depth and sample rate in Hz, for Now Playing's format label. */
+    val bitDepth: Int? = null,
+    val sampleRate: Int? = null,
     val replayGain: ReplayGainMetadata? = null,
     val albumContinuationId: String? = null,
     val year: Int? = null,

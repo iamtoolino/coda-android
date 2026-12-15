@@ -36,7 +36,8 @@ class PlaylistsPresentationTest {
             val playlists = PlaylistOrder.sort(sort, source)
             assertEquals("$sort order", playlists, shown.playlists)
             assertEquals("$sort sections", PlaylistOrder.sections(sort, playlists), shown.sections)
-            assertEquals("$sort lines", playlists.map { p -> PlaylistOrder.metadata(p, sort, now, tracks = phone?.playlist(p.id)?.let { "$it tracks" }) }, shown.lines)
+            assertEquals("$sort lines", playlists.map { p -> PlaylistOrder.metadata(p, sort, now, songs = phone?.playlist(p.id)?.let { "$it songs" }) }, shown.lines)
+            assertEquals("$sort spoken", playlists.map { p -> PlaylistOrder.metadataSpoken(p, sort, now, songs = phone?.playlist(p.id)?.let { "$it songs" }) }, shown.spokenLines)
             assertTrue(shown.isFor(source, sort, phone))
         }
     }

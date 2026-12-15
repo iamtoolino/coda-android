@@ -1,5 +1,7 @@
 package dev.coda.android.ui.library
 
+import dev.coda.core.library.songCount
+import dev.coda.core.library.CollectionLength
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
@@ -138,8 +140,9 @@ internal fun PlaylistScreen(state: CollectionState, fetcher: CoverArtFetcher, ac
                                         heading()
                                         title.badgeDescription?.let { contentDescription = "${title.display}, $it" }
                                     })
-                                Text("${page?.playlist?.id?.let { dev.coda.android.ui.offline.LocalOnPhone.current?.playlist(it) } ?: "${songs.size} tracks"} · ${playlistDuration(songs)}", color = Color.White.copy(alpha = .66f), fontSize = 12.sp,
-                                    modifier = Modifier.testTag("playlistMeta"))
+                                val count = dev.coda.android.ui.offline.LocalOnPhone.current?.playlist(page.playlist.id) ?: songCount(songs.size)
+                                Text(listOfNotNull(count, CollectionLength.ofMs(songs.lengthMs())).joinToString(" · "), color = Color.White.copy(alpha = .66f), fontSize = 12.sp,
+                                    modifier = Modifier.testTag("playlistMeta").spokenText(itemLabel(count, CollectionLength.spokenMs(songs.lengthMs()))))
                                 Text(listOfNotNull(runs.size.takeIf { it > 0 }?.let { "$it albums" },
                                     groups.count { it.isStandalone }.takeIf { it > 0 }?.let { "$it singles" }).joinToString(" · "),
                                     color = Color.White.copy(alpha = .44f), fontSize = 12.sp)
@@ -161,7 +164,7 @@ internal fun PlaylistScreen(state: CollectionState, fetcher: CoverArtFetcher, ac
                             dev.coda.android.ui.offline.keepSyncFresh(state.loading, state.failed, dev.coda.android.ui.offline.LocalOnPhone.current), title = page.playlist.name)
                         if (state.loading && page == null) { DelayedProgress(true); Skeleton(Modifier.padding(16.dp).size(128.dp).testTag("playlistSkeleton")) }
                         if (state.failed && page == null) dev.coda.android.ui.offline.CantLoadBlock("Couldn't load playlist", "Check your connection and try again.", retry)
-                        if (page != null && songs.isEmpty()) StateBlock(Icons.Default.MusicOff, "No tracks", null, compact = true)
+                        if (page != null && songs.isEmpty()) StateBlock(Icons.Default.MusicOff, "No songs", null, compact = true)
                     }
                     groups.forEachIndexed { groupIndex, group ->
                         val first = group.songs.first()
@@ -189,9 +192,10 @@ internal fun PlaylistScreen(state: CollectionState, fetcher: CoverArtFetcher, ac
                                             modifier = Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         val metadata = albums[first.albumId]
                                         val total = metadata?.songCount
-                                        Text(listOfNotNull((metadata?.artistName?.takeIf { it.isNotEmpty() } ?: first.albumArtistName).takeIf { it.isNotEmpty() },
-                                            (metadata?.releaseYear ?: first.year)?.toString(),
-                                            total?.takeIf { it > group.songs.size }?.let { "${group.songs.size} of $it" }, playlistDuration(group.songs)).joinToString(" · "),
+                                        val facts = listOfNotNull((metadata?.artistName?.takeIf { it.isNotEmpty() } ?: first.albumArtistName).takeIf { it.isNotEmpty() },
+                                            (metadata?.releaseYear ?: first.year)?.toString(), total?.takeIf { it > group.songs.size }?.let { "${group.songs.size} of $it" })
+                                        Text((facts + listOfNotNull(CollectionLength.ofMs(group.songs.lengthMs()))).joinToString(" · "),
+                                            Modifier.spokenText((facts + listOfNotNull(CollectionLength.spokenMs(group.songs.lengthMs()))).joinToString(", ")),
                                             fontSize = 12.sp, color = Color.White.copy(alpha = .66f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (closed) Text("${group.songs.size}", fontSize = 12.sp)
@@ -211,8 +215,8 @@ internal fun PlaylistScreen(state: CollectionState, fetcher: CoverArtFetcher, ac
                                     Column(Modifier.padding(horizontal = 8.dp)) {
                                         if (!closed && !group.isStandalone && group.songs.map { it.discNumber ?: 1 }.distinct().size > 1 &&
                                             (offset == 0 || song.discNumber != group.songs[offset - 1].discNumber)) {
-                                            Text("DISC ${song.discNumber ?: 1} · ${group.songs.count { it.discNumber == song.discNumber }} TRACKS",
-                                                Modifier.padding(start = 68.dp, top = 10.dp, bottom = 4.dp), fontSize = 11.sp, color = Color.White.copy(alpha = .44f))
+                                            val label = "Disc ${song.discNumber ?: 1} · ${songCount(group.songs.count { it.discNumber == song.discNumber })}"
+                                            Text(label.uppercase(), Modifier.padding(start = 68.dp, top = 10.dp, bottom = 4.dp).spokenText(label).semantics { heading() }, fontSize = 11.sp, color = Color.White.copy(alpha = .44f))
                                         }
                                         Box(Modifier.onSizeChanged { if (current) playingRowHeight = it.height }) {
                                             PlaylistTrack(fetcher, song, index, group.isStandalone, current, playbackAccent.text, ready,
@@ -276,9 +280,8 @@ internal class CollapseAllAction(val icon: androidx.compose.ui.graphics.vector.I
 internal fun collapseAllAction(allCollapsed: Boolean) =
     if (allCollapsed) CollapseAllAction(Icons.Default.UnfoldMore, "Expand all albums") else CollapseAllAction(Icons.Default.UnfoldLess, "Collapse all albums")
 
-/** The Playlists tab's formatter, so the list and the page say the same: "1 h 32 min", "45 min", "2 h". */
-internal fun playlistDuration(songs: List<Song>): String =
-    dev.coda.core.library.PlaylistOrder.duration(songs.sumOf { (it.duration ?: 0).toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) ?: "0 min"
+/** The songs' length, shown with [CollectionLength]. */
+private fun List<Song>.lengthMs(): Long = sumOf { (it.duration ?: 0) * 1000L }
 
 @Composable
 private fun PlaylistPlay(accent: AccentState, enabled: Boolean, tag: String, pinned: Boolean = false, play: () -> Unit) {
@@ -309,7 +312,7 @@ private fun PlaylistCover(fetcher: CoverArtFetcher, cover: String?, size: Int, p
     Box(Modifier.size(size.dp).clip(RoundedCornerShape(6.dp))) {
         CoverImage(fetcher, cover, Modifier.fillMaxSize())
         if (playing) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.VolumeUp, "Current track", Modifier.size(18.dp), tint = Color.White)
+            Icon(Icons.Default.VolumeUp, "Current song", Modifier.size(18.dp), tint = Color.White)
         }
     }
 }
@@ -325,13 +328,13 @@ private fun PlaylistTrack(fetcher: CoverArtFetcher, song: Song, index: Int, sing
     val notice = dev.coda.android.ui.offline.LocalPhoneNotice.current
     Row(Modifier.fillMaxWidth().testTag("playlist-track-$index").combinedClickable(enabled = enabled || missing,
         onClickLabel = "Play", onClick = { if (missing) notice(dev.coda.android.ui.offline.NOT_ON_PHONE) else play() }, onLongClick = menu,
-        onLongClickLabel = "Track actions")
+        onLongClickLabel = "Song actions")
         .then(if (missing) Modifier.alpha(dev.coda.android.ui.offline.MISSING_ALPHA)
             .semantics { stateDescription = dev.coda.android.ui.offline.NOT_ON_PHONE } else Modifier)
         .heightIn(min = if (single) 60.dp else 48.dp).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (single) PlaylistCover(fetcher, song.albumArtworkId, 44, playing)
         else Box(Modifier.width(44.dp), contentAlignment = Alignment.CenterEnd) {
-            if (playing) Icon(Icons.Default.VolumeUp, "Current track", Modifier.size(16.dp), tint = accent)
+            if (playing) Icon(Icons.Default.VolumeUp, "Current song", Modifier.size(16.dp), tint = accent)
             else Text(song.track?.toString().orEmpty(), fontSize = 13.sp, color = Color.White.copy(alpha = .44f))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {

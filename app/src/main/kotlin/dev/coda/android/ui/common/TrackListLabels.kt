@@ -1,5 +1,6 @@
 package dev.coda.android.ui.common
 
+import dev.coda.core.library.CollectionLength
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,19 +21,6 @@ import dev.coda.android.artwork.*
 
 /** Shared queue/playlist contents; each surface owns identity, clicks and collection actions. */
 @Composable
-internal fun TrackListAlbumLabel(fetcher: CoverArtFetcher, cover: String?, title: String, artist: String,
-    year: Int?, durationMs: Long, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        CoverImage(fetcher, cover, Modifier.size(48.dp).clip(RoundedCornerShape(7.dp)))
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(title.ifEmpty { "Unknown Album" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(artist.takeIf { it.isNotEmpty() }, year?.toString(), "${durationMs / 60000}m").joinToString(" · "),
-                color = Color.White.copy(alpha = .6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
 internal fun TrackListTrackLabel(fetcher: CoverArtFetcher, cover: String?, title: String, artist: String,
     number: Int?, disc: Int?, multiDisc: Boolean, standalone: Boolean, current: Boolean, accent: Color,
     modifier: Modifier = Modifier) {
@@ -40,10 +28,10 @@ internal fun TrackListTrackLabel(fetcher: CoverArtFetcher, cover: String?, title
         if (standalone) Box {
             CoverImage(fetcher, cover, Modifier.size(48.dp).clip(RoundedCornerShape(7.dp)))
             if (current) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .4f), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.VolumeUp, "Current track", tint = Color.White)
+                Icon(Icons.Default.VolumeUp, "Current song", tint = Color.White)
             }
         } else Box(Modifier.width(48.dp), contentAlignment = Alignment.CenterEnd) {
-            if (current) Icon(Icons.Default.VolumeUp, "Current track", Modifier.size(18.dp), tint = accent)
+            if (current) Icon(Icons.Default.VolumeUp, "Current song", Modifier.size(18.dp), tint = accent)
             else Text(listOfNotNull(if (multiDisc) (disc ?: 1).toString() else null, number?.toString()).joinToString("·"),
                 color = Color.White.copy(alpha = .4f), fontSize = 12.sp, textAlign = TextAlign.End)
         }

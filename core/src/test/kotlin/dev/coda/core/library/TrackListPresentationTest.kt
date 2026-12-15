@@ -71,4 +71,13 @@ class TrackListPresentationTest {
         }
     }
 
+
+    /** BP-U-71: the album's stars show from three songs in a row on, wherever in the run the playing one is. */
+    @Test fun onlyARunOfThreeIsAnAlbumGroup() {
+        val ids = listOf("a", "a", "b", "b", "b", null, null, null, "a", "c", "c", "c", "c")
+        fun groups(list: List<String?>) = list.indices.map { i -> TrackListPresentation.inAlbumGroup(i, list.size, list::get) }
+        assertEquals(listOf(2, 3, 4, 9, 10, 11, 12), groups(ids).withIndex().filter { it.value }.map { it.index })
+        assertEquals(false, TrackListPresentation.inAlbumGroup(0, 0) { "a" })
+        assertEquals(false, TrackListPresentation.inAlbumGroup(-1, 3) { "a" })
+    }
 }

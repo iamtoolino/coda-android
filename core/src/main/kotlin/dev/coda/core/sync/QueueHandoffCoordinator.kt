@@ -323,6 +323,7 @@ class QueueHandoffCoordinator(
                 year = song.year, albumArtist = song.albumArtistName,
                 coverArtId = song.albumArtworkId, trackNumber = song.track, discNumber = song.discNumber,
                 durationMs = (song.duration?.toLong() ?: 0) * 1000, formatName = song.suffix?.uppercase(), bitRate = song.bitRate,
+                bitDepth = song.bitDepth, sampleRate = song.samplingRate,
                 replayGain = song.replayGain) },
                 queue.resolvedCurrentIndex, (queue.position ?: 0).coerceAtLeast(0), playing)
         } finally {

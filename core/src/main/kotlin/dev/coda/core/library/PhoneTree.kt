@@ -69,7 +69,7 @@ class PhoneTreeSource(
 
     /** The phone's offline Playlists rule: "n of N songs" while some are not on the phone, else "N songs". */
     override fun playlistSongs(playlist: Playlist): String? = counts[playlist.id]
-        ?.let { if (it.partial) "${it.label} songs" else songsLine(it.total) } ?: super.playlistSongs(playlist)
+        ?.let { if (it.partial) "${it.label} songs" else songCount(it.total) } ?: super.playlistSongs(playlist)
 
     override suspend fun getPlaylist(id: String): PlaylistPage = catalogue.playlist(id, onPhone)?.first
         ?.let { page -> page.copy(songs = page.songs.filter { it.id in onPhone }) } ?: throw SubsonicError.NotFound()

@@ -1,5 +1,6 @@
 package dev.coda.android.ui.settings
 
+import dev.coda.core.library.songCount
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -471,7 +472,7 @@ private fun StepSetting(title: String, stops: List<String>, index: Int, tag: Str
 }
 
 /**
- * "Tracks cached ahead" (2–10, [dev.coda.android.cache.CacheSettings.tracksAhead]) in Settings →
+ * "Songs cached ahead" (2–10, [dev.coda.android.cache.CacheSettings.tracksAhead]) in Settings →
  * Playback. The read-ahead window reads the stored value at each pass, so a change applies to the next one.
  */
 @Composable
@@ -480,7 +481,7 @@ internal fun TracksAheadSetting() {
     val scope = rememberCoroutineScope()
     var ahead by remember { mutableIntStateOf(4) }
     LaunchedEffect(Unit) { ahead = withContext(Dispatchers.IO) { app.cacheSettings.loadTracksAhead() } }
-    StepSetting("Tracks cached ahead", (2..10).map { "$it tracks" }, ahead - 2, tag = "tracksAhead", library = null, candidate = null,
+    StepSetting("Songs cached ahead", (2..10).map { "$it songs" }, ahead - 2, tag = "tracksAhead", library = null, candidate = null,
         text = "Coda saves the next songs in your queue so they play without a gap, also on a weak connection.",
         rowTag = "tracksAheadRow", sliderTag = "tracksAheadSlider",
         icon = Icons.AutoMirrored.Outlined.QueueMusic) { val next = it + 2; ahead = next; scope.launch { app.cacheSettings.setTracksAhead(next) } }
@@ -546,7 +547,7 @@ internal fun FreeSpaceSheet(pending: Pending, ahead: Int, onRefresh: (CachePlann
                 val keptBytes = plan.keptFiles.sumOf { it.bytes }
                 // "Prefer offline" is named only when such music is part of the deletion; otherwise the row is just "Music".
                 val anyKept = sets.isNotEmpty() || keptBytes > 0
-                if (notKept.isNotEmpty()) SheetRow("${if (anyKept) "Other music" else "Music"} · ${notKept.size} ${if (notKept.size == 1) "track" else "tracks"}", notKept.sumOf { it.bytes })
+                if (notKept.isNotEmpty()) SheetRow("${if (anyKept) "Other music" else "Music"} · ${songCount(notKept.size)}", notKept.sumOf { it.bytes })
                 if (anyKept) {
                     val names = sets.map { it.title.orEmpty() }
                     val shown = names.take(3).joinToString(", ") + if (names.size > 3) " and ${names.size - 3} more" else ""
@@ -555,7 +556,7 @@ internal fun FreeSpaceSheet(pending: Pending, ahead: Int, onRefresh: (CachePlann
                 }
                 if (plan.missingBytes > 0) Text("Even then, ${size(plan.missingBytes)} is missing. Until there's room, Coda reads ahead less and streams the rest.",
                     Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = Caution)
-                Text("What's playing and the next $ahead tracks stay${if (anyKept) ", and so does any album or playlist you prefer offline that they're in" else ""}. Anything deleted downloads again when you play it.",
+                Text("What's playing and the next $ahead songs stay${if (anyKept) ", and so does any album or playlist you prefer offline that they're in" else ""}. Anything deleted downloads again when you play it.",
                     Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {

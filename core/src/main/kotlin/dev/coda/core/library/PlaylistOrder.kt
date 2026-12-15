@@ -2,7 +2,6 @@ package dev.coda.core.library
 
 import dev.coda.core.subsonic.Playlist
 import java.text.Collator
-import java.text.NumberFormat
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -10,7 +9,7 @@ import java.util.Locale
 
 /** Sorts of the Playlists tab (PO-approved labels). Sorting is local: `getPlaylists` returns everything at once. */
 enum class PlaylistSort(val label: String) {
-    NAME("Name"), CHANGED("Recently changed"), CREATED("Recently created"), TRACKS("Most tracks"), LONGEST("Longest")
+    NAME("Name"), CHANGED("Recently changed"), CREATED("Recently created"), TRACKS("Most songs"), LONGEST("Longest")
 }
 
 /** Order, letter sections and the metadata line of the Playlists tab. */
@@ -56,32 +55,27 @@ object PlaylistOrder {
         else runs(sorted.map { sectionLetter(nameKey(it)).toString() })
 
     /**
-     * "24 tracks · 1 h 32 min", plus "· 3 days ago" for Recently changed (its `changed` time) and
+     * "24 songs · 1h 32m", plus "· 3 days ago" for Recently changed (its `changed` time) and
      * for Recently created (its `created` time), without an "updated"/"created" word. A part the server did not send is left out.
+     * [songs]: the count's own words in place of "N songs" (offline: "21 of 23 songs").
      */
-    /** [tracks]: the count's own words in place of "N tracks" (offline: "21 of 23 tracks"). */
     fun metadata(playlist: Playlist, sort: PlaylistSort, now: Instant = Instant.now(), locale: Locale = Locale.getDefault(),
-        tracks: String? = null): String {
+        songs: String? = null): String =
+        metadataParts(playlist, sort, now, locale, songs, CollectionLength::of).joinToString(" · ")
+
+    /** [metadata] as TalkBack says it: "24 songs, 1 hour 32 minutes". */
+    fun metadataSpoken(playlist: Playlist, sort: PlaylistSort, now: Instant = Instant.now(), locale: Locale = Locale.getDefault(),
+        songs: String? = null): String =
+        metadataParts(playlist, sort, now, locale, songs, CollectionLength::spoken).joinToString(", ")
+
+    private fun metadataParts(playlist: Playlist, sort: PlaylistSort, now: Instant, locale: Locale, songs: String?,
+        length: (Int) -> String?): List<String> {
         val timeStamp = when (sort) {
             PlaylistSort.CHANGED -> instant(playlist.changed)?.let { relativeTime(it, now) }
             PlaylistSort.CREATED -> instant(playlist.created)?.let { relativeTime(it, now) }
             else -> null
         }
-        return listOfNotNull(tracks ?: tracks(playlist.songCount ?: 0, locale), duration(playlist.duration), timeStamp).joinToString(" · ")
-    }
-
-    fun tracks(count: Int, locale: Locale = Locale.getDefault()): String =
-        NumberFormat.getIntegerInstance(locale).format(count) + if (count == 1) " track" else " tracks"
-
-    /** "1 h 32 min", "45 min", "2 h"; rounded to the minute (as the playlist page does), a second or more is at least a minute. */
-    fun duration(seconds: Int?): String? {
-        if (seconds == null || seconds <= 0) return null
-        val minutes = maxOf(1, (seconds + 30) / 60)
-        return when {
-            minutes < 60 -> "$minutes min"
-            minutes % 60 == 0 -> "${minutes / 60} h"
-            else -> "${minutes / 60} h ${minutes % 60} min"
-        }
+        return listOfNotNull(songs ?: songCount(playlist.songCount ?: 0, locale), playlist.duration?.let(length), timeStamp)
     }
 
     /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", "2 weeks ago", "3 months ago", "1 year ago". */

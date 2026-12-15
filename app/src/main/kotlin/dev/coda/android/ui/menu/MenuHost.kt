@@ -1,5 +1,6 @@
 package dev.coda.android.ui.menu
 
+import dev.coda.core.library.songCount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -286,11 +287,11 @@ private fun AlbumSheet(target: MenuTarget.AlbumTarget, context: Context) {
         resumable = resumeIndex >= 0)
     val rating = dev.coda.android.ui.library.currentRating(album.id, album.userRating)
     val meta = listOfNotNull(album.artistName.ifBlank { null }, album.releaseYear?.toString(),
-        (album.songCount ?: songs.size.takeIf { it > 0 })?.let { "$it track" + if (it == 1) "" else "s" }).joinToString(" · ")
+        (album.songCount ?: songs.size.takeIf { it > 0 })?.let { songCount(it) }).joinToString(" · ")
     ItemSheet(spec, context.colors, context.close, tag = "albumSheet", switches = switches(
         MenuAction.FAVOURITE to favouriteRow(album, actions), MenuAction.KEEP_OFFLINE to keepRow("album/${album.id}", album.name, songs, context, album.artworkId)), snackbar = context.sheetSnackbar,
         enabled = { it == MenuAction.GO_TO_ARTIST || songs.isNotEmpty() },
-        detail = { action -> if (action == MenuAction.RESUME) "Track ${resumeIndex + 1} · ${songs[resumeIndex].title}" else null },
+        detail = { action -> if (action == MenuAction.RESUME) "Song ${resumeIndex + 1} · ${songs[resumeIndex].title}" else null },
         header = { SheetHeader(album.name, meta) { CoverImage(context.fetcher, album.artworkId, it) } },
         rating = { RatingRow(rating, context.colors) { actions.rate(album.id, it) } },
         onAction = { action ->
@@ -343,7 +344,7 @@ private fun PlaylistSheet(target: MenuTarget.PlaylistTarget, context: Context) {
     ItemSheet(spec, context.colors, context.close, tag = "playlistSheet", switches = switches(
         MenuAction.KEEP_OFFLINE to keepRow("playlist/${playlist.id}", playlist.name, songs, context, playlist.coverArt)), snackbar = context.sheetSnackbar,
         enabled = { it == MenuAction.RENAME || it == MenuAction.DELETE || songs.isNotEmpty() },
-        header = { SheetHeader(playlist.name, count?.let { "$it track" + if (it == 1) "" else "s" }) { CoverImage(context.fetcher, playlist.coverArt, it) } },
+        header = { SheetHeader(playlist.name, count?.let { songCount(it) }) { CoverImage(context.fetcher, playlist.coverArt, it) } },
         onAction = { action ->
             when (action) {
                 MenuAction.PLAY -> actions.play(songs, 0)
@@ -387,7 +388,7 @@ private fun ArtistSheet(target: MenuTarget.ArtistTarget, context: Context) {
                 MenuAction.NEWEST -> actions.playAlbums(listOfNotNull(projection?.newestRelease), false)
                 MenuAction.SHUFFLE -> actions.playAlbums(albums, true)
                 // Offline: one message once the tracks here are known, with the name and Undo
-                // ("Added to queue: Name · the N tracks on this phone", or "Not on this phone"), as the album menu says it.
+                // ("Added to queue: Name · the N songs on this phone", or "Not on this phone"), as the album menu says it.
                 MenuAction.ADD_TO_QUEUE -> if (actions.phoneMode()) actions.enqueueAlbums(albums) { songs ->
                     if (songs.isEmpty()) context.message(dev.coda.android.ui.offline.NOT_ON_PHONE, null)
                     else context.queue(songs, false, artist.name)
@@ -463,7 +464,7 @@ private fun AddToPlaylistSheet(songIds: List<String>, actions: MenuActions, colo
                             }
                         }.padding(horizontal = 20.dp, vertical = 8.dp).testTag("addTo-${playlist.id}"), verticalArrangement = Arrangement.Center) {
                             Text(playlist.name, fontSize = 15.sp)
-                            playlist.songCount?.let { Text("$it track" + if (it == 1) "" else "s", fontSize = 12.5.sp, color = MenuText2) }
+                            playlist.songCount?.let { Text(songCount(it), fontSize = 12.5.sp, color = MenuText2) }
                         }
                     }
                 }

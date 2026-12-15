@@ -51,7 +51,10 @@ import dev.coda.android.ui.theme.SleeveFade
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
-/** Whether a programmatic track change (next, previous, auto-advance) slides the sleeve: only when the cover changes. */
+/** What the two name lines show; a change of any of it is a new song. */
+private data class SongText(val songId: String?, val title: String, val artist: String, val album: String, val albumId: String?)
+
+/** Whether a programmatic song change (next, previous, auto-advance) slides the sleeve: only when the cover changes. */
 internal fun sleeveAnimates(fromCover: String?, toCover: String?): Boolean = fromCover != toCover
 
 internal fun playbackTime(ms: Long): String = (ms.coerceAtLeast(0) / 1000).let { "%d:%02d".format(it / 60, it % 60) }
@@ -160,7 +163,7 @@ internal fun NowPlaying(
             // scroll container would clip it, so it joins only once the player is open (same offset, no clip meanwhile).
             val scrolls = inPlace == null || fullyExpanded
             Column(Modifier.fillMaxSize().padding(top = top, bottom = bottom)
-                // Measure the actual text/banner/controls; scroll only when their minimum height overflows.
+                // Measure the actual text and controls; scroll only when their minimum height overflows.
                 .then(if (scrolls) Modifier.verticalScroll(scroll, enabled = overflowing) else Modifier).layout { measurable, constraints ->
                     val height = maxOf(availableHeight, measurable.minIntrinsicHeight(constraints.maxWidth))
                     overflowing = height > availableHeight
@@ -168,50 +171,31 @@ internal fun NowPlaying(
                     layout(child.width, minOf(child.height, constraints.maxHeight)) { child.placeRelative(0, if (scrolls) 0 else -scroll.value) }
                 }.then(column)
                 ) {
-                Box(reveal.padding(horizontal = 20.dp)) {
-                    Text(metadata.title?.toString().orEmpty(), Modifier.testTag("nowPlayingTitle"),
-                        fontSize = 27.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
                 // The artist and album names link to their pages (the player collapses first).
                 val albumId = metadata.extras?.getString("albumId")?.takeIf { it.isNotEmpty() }
                 val songId = controller.currentMediaItem?.mediaId?.removePrefix("song/")
-                // Artist and album share the full width (see ArtistAlbumLayout), one line each.
-                ArtistAlbumLayout(reveal.padding(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 3.dp).fillMaxWidth()) {
-                    ArtistCreditLine(metadata.artist?.toString().orEmpty(), albumId, songId, accent.text, artistsOf, onArtistId) {
-                        Text(metadata.artist?.toString().orEmpty(), Modifier.testTag("nowPlayingArtist")
-                            .clickable(enabled = albumId != null && songId != null, onClickLabel = "Open artist") { onArtist(albumId!!, songId!!) },
-                            color = accent.text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(" · ", color = Color(0xFFF1F1EE).copy(alpha = .66f), fontSize = 16.sp, maxLines = 1)
-                    Text(metadata.albumTitle?.toString().orEmpty(), Modifier.testTag("nowPlayingAlbum")
-                        .clickable(enabled = albumId != null, onClickLabel = "Open album") { onAlbum(albumId!!) },
-                        color = Color(0xFFF1F1EE).copy(alpha = .66f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (waiting) Box(reveal) { ConnectionBanner(controller.mediaMetadata.title?.toString().orEmpty(),
-                    controller.sessionExtras.getLong("retrySeconds")) }
-                else Row(reveal.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AlbumRatingControl(metadata.extras, accent.text)
-                    val playing = dev.coda.android.playback.AudioDetailsHub.snapshot()
-                    val format = playing?.let { dev.coda.android.playback.AudioDetailsFormat.playingFormat(it) }
-                        ?: controller.sessionExtras.getString("currentFormat") ?: "Unknown"
-                    // Plain info, no action; TalkBack hears "FLAC, 912 kilobits per second", not "FLAC 912".
-                    val spokenFormat = playing?.let { dev.coda.android.playback.AudioDetailsFormat.playingFormatSpoken(it) } ?: format
-                    Text(format, Modifier.testTag("statusChip").clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .08f))
-                        .semantics { contentDescription = spokenFormat }
-                        .heightIn(min = 32.dp).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 8.dp),
-                        fontSize = 11.sp, color = Color.White.copy(alpha = .75f))
-                }
-                controller.playerError?.let { error ->
-                    val hasNext = controller.resolvedSuccessor() != null
-                    Row(reveal.padding(horizontal = 20.dp).fillMaxWidth().testTag("trackError"), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Can't play this track", color = Color(0xFFF2777A))
-                            Text(trackErrorReason(error.errorCode), Modifier.testTag("trackErrorReason"), fontSize = 13.sp, color = Color.White.copy(alpha = .66f))
+                val shown = SongText(songId, metadata.title?.toString().orEmpty(), metadata.artist?.toString().orEmpty(),
+                    metadata.albumTitle?.toString().orEmpty(), albumId)
+                // A new song's names fade over the old ones: one line each, cut off, so nothing moves (BP-U-70).
+                Crossfade(shown, reveal, animationSpec = tween(250), label = "Song text") { song ->
+                    Column {
+                        Text(song.title, Modifier.padding(horizontal = 20.dp).testTag("nowPlayingTitle"),
+                            fontSize = 27.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Artist and album share the full width (see ArtistAlbumLayout), one line each.
+                        ArtistAlbumLayout(Modifier.padding(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 3.dp).fillMaxWidth()) {
+                            ArtistCreditLine(song.artist, song.albumId, song.songId, accent.text, artistsOf, onArtistId) {
+                                Text(song.artist, Modifier.testTag("nowPlayingArtist")
+                                    .clickable(enabled = song.albumId != null && song.songId != null, onClickLabel = "Open artist") { onArtist(song.albumId!!, song.songId!!) },
+                                    color = accent.text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(" · ", color = Color(0xFFF1F1EE).copy(alpha = .66f), fontSize = 16.sp, maxLines = 1)
+                            Text(song.album, Modifier.testTag("nowPlayingAlbum")
+                                .clickable(enabled = song.albumId != null, onClickLabel = "Open album") { onAlbum(song.albumId!!) },
+                                color = Color(0xFFF1F1EE).copy(alpha = .66f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (hasNext) FilledTonalButton(onClick = { controller.seekToNextMediaItem() }, Modifier.testTag("trackSkip")) { Text("Skip") }
                     }
                 }
+                StatusLine(controller, revision, accent, reveal)
                 // Memory-only lookup also avoids a pending frame on cached replay before the extras tick.
                 val trackCache = app.trackCache
                 val waveform = remember(songId, trackCache, trackCache?.revision, revision) {
@@ -232,9 +216,10 @@ internal fun NowPlaying(
                         seekable = seekEnabled, peaks = waveform, playing = controller.isPlaying, intro = app.waveformIntro, onScreen = onScreen,
                         occurrence = current?.mediaMetadata?.extras?.getString("queueEntryId") ?: current?.mediaId.orEmpty())
                 }
-                Row(reveal.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                // Hidden from TalkBack: the seek bar already says "0:05 of 6:53".
+                Row(reveal.fillMaxWidth().padding(horizontal = 20.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(playbackTime(position), color = Color.White.copy(alpha = .65f), fontSize = 12.sp)
-                    Text("−${playbackTime(duration - position)}", color = Color.White.copy(alpha = .65f), fontSize = 12.sp)
+                    Text(playbackTime(duration), color = Color.White.copy(alpha = .65f), fontSize = 12.sp)
                 }
                 Spacer(Modifier.weight(1f))
                 Transport(controller, revision, accent, reveal = reveal, playFrom = inPlace?.play, expansion = expansion)
@@ -271,7 +256,7 @@ internal fun Transport(controller: MediaController, revision: Int, accent: Accen
         }, enabled = controller.currentMediaItemIndex + 1 < controller.mediaItemCount, modifier = reveal.size(48.dp).testTag("shuffleRemaining")) {
             Icon(Icons.Default.Shuffle, "Shuffle remaining queue", tint = Color.White.copy(alpha = .6f))
         }
-        IconButton(onClick = { controller.seekToPreviousMediaItem() }, reveal.size(56.dp)) { Icon(Icons.Default.SkipPrevious, "Previous track", Modifier.size(38.dp)) }
+        IconButton(onClick = { controller.seekToPreviousMediaItem() }, reveal.size(56.dp)) { Icon(Icons.Default.SkipPrevious, "Previous song", Modifier.size(38.dp)) }
         val radius by animateDpAsState(if (controller.isPlaying) 28.dp else 42.dp, tween(300), label = "Play shape")
         // Keep the existing seek-buffering footprint; the waiting ring overlays the normal button.
         var playEnd by remember { mutableStateOf(Rect.Zero) }
@@ -295,7 +280,7 @@ internal fun Transport(controller: MediaController, revision: Int, accent: Accen
             if (buffering || waiting) CircularProgressIndicator(Modifier.requiredSize(90.dp).testTag("nowPlayingSpinner"), color = accent.text, strokeWidth = 3.dp)
         }
         IconButton(onClick = { controller.seekToNextMediaItem() }, reveal.size(56.dp)) {
-            Icon(Icons.Default.SkipNext, "Next track", Modifier.size(38.dp))
+            Icon(Icons.Default.SkipNext, "Next song", Modifier.size(38.dp))
         }
         ModeButton("Repeat ${when (controller.repeatMode) { Player.REPEAT_MODE_ONE -> "one"; Player.REPEAT_MODE_ALL -> "all"; else -> "off" }}", controller.repeatMode != Player.REPEAT_MODE_OFF, accent,
             if (controller.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, reveal) {
@@ -325,7 +310,7 @@ internal fun SeekBar(position: Long, duration: Long, songId: String, accent: Acc
     LaunchedEffect(hintRequest) { if (hintRequest > 0) { hintVisible = true; delay(2000); hintVisible = false } }
     Box {
         BarSeek(position, duration, songId, accent, seek, enabled = seekable, peaks = peaks, playing = playing, intro = intro, onBlockedSeek = { hintRequest++ }, reduceMotion = reduceMotion, onScreen = onScreen, occurrence = occurrence)
-        if (hintVisible && !seekable) Text("Seeking unlocks once this track is cached",
+        if (hintVisible && !seekable) Text("Seeking unlocks once this song is cached",
             Modifier.align(Alignment.TopCenter).offset(y = (-6).dp).testTag("seekHint").clip(RoundedCornerShape(8.dp))
                 .background(Color.Black.copy(alpha = .78f)).padding(horizontal = 10.dp, vertical = 6.dp),
             fontSize = 12.sp, color = Color.White.copy(alpha = .9f))
@@ -344,11 +329,11 @@ internal fun BarSeek(position: Long, duration: Long, songId: String, accent: Acc
     val latestSeek by rememberUpdatedState(seek)
     val fraction = scrub ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val pattern = remember(songId, waveform) { dev.coda.core.waveform.waveformBars(waveform.orEmpty(), 44) }
-    // Every new track grows its bars from the baseline, cached waveform or not; the same track
-    // re-composed (Now Playing reopened) starts fully drawn. One Animatable per track: a skip disposes the previous one
+    // Every new song grows its bars from the baseline, cached waveform or not; the same song
+    // re-composed (Now Playing reopened) starts fully drawn. One Animatable per song: a skip disposes the previous one
     // with its effect, and a restarted effect (waveform arriving, reduced motion flipping, the screen coming back)
     // continues from the current value, so animations never stack. With the screen off nothing runs (no frames);
-    // a track that changed meanwhile unfolds once it is shown.
+    // a song that changed meanwhile unfolds once it is shown.
     val arrival = remember(songId) { Animatable(WaveformIntro.initialArrival(waveform != null, intro.hasPlayed(songId))) }
     LaunchedEffect(songId, waveform, reduceMotion, onScreen) {
         if (waveform == null) arrival.snapTo(0f)
@@ -374,7 +359,7 @@ internal fun BarSeek(position: Long, duration: Long, songId: String, accent: Acc
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(48.dp).testTag("seekBar")
         .semantics {
             contentDescription = if (enabled) "Seek, ${playbackTime(position)} of ${playbackTime(duration)}"
-                else "Seek bar disabled until this track is cached, ${playbackTime(position)} of ${playbackTime(duration)}"
+                else "Seek bar disabled until this song is cached, ${playbackTime(position)} of ${playbackTime(duration)}"
             stateDescription = if (!enabled) "Downloading" else if (waveform == null) "Waveform pending" else "Waveform ready"
             progressBarRangeInfo = ProgressBarRangeInfo(position.toFloat().coerceIn(0f, duration.toFloat()), 0f..duration.toFloat(), (duration / 5000).toInt().coerceAtLeast(0))
             if (enabled) setProgress { latestSeek(it.toLong().coerceIn(0, duration)); true } else disabled()

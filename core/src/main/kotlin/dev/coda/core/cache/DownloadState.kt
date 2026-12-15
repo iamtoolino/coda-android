@@ -126,7 +126,7 @@ object DownloadLines {
     /** The queue ⋮ action. */
     const val QUEUE_LABEL = "Cache queue ahead"
 
-    /** The queue header's line after "40 tracks · 2 h 31 min · " (while a load runs, the length is left out: "40 tracks · Caching 26 of 40"). [onPhoneEntries] is the count shown while some tracks still stream. */
+    /** The queue header's line after "40 songs · 2h 31m · " (while a load runs, the length is left out: "40 songs · Caching 26 of 40"). [onPhoneEntries] is the count shown while some songs still stream. */
     fun queueHeader(queueTracks: Int, onPhone: Int, state: DownloadState, onPhoneEntries: Int = onPhone): String {
         val running = state.queue
         return when {
@@ -139,11 +139,11 @@ object DownloadLines {
     }
 
     /**
-     * The snackbar after the tap, once (PF-12b "With stay time": short enough for the Short duration): [missing] tracks load;
+     * The snackbar after the tap, once, short enough for the Short duration: [missing] songs load;
      * [stays] is the Heard once time ("3 days"), null for "until space runs low".
      */
     fun queueLoadMessage(missing: Int, stays: String?): String =
-        "Caching $missing ${if (missing == 1) "track" else "tracks"} · offline ${stays?.let { "for $it" } ?: "until space runs low"}"
+        "Caching ${dev.coda.core.library.songCount(missing)} · offline ${stays?.let { "for $it" } ?: "until space runs low"}"
 
     /**
      * The notification title, e.g. "Downloading 23 of 120" (the 23rd is on its way); its text is [DownloadState.currentTitle].

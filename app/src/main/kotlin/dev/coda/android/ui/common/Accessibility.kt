@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
 import kotlin.math.roundToInt
 
 /*
@@ -15,6 +16,12 @@ import kotlin.math.roundToInt
  * the gesture; a row or cell is one stop; artwork, initials, separators and handles are decorative; a rating is one
  * adjustable control; every page announces itself and reads its header before its content.
  */
+
+/**
+ * TalkBack says [spoken] in place of the drawn text: a length reads "1 hour 18 minutes", not "1h 18m" (BP-U-16). A merging
+ * parent reads it with its other texts.
+ */
+internal fun Modifier.spokenText(spoken: String): Modifier = semantics { text = AnnotatedString(spoken) }
 
 /** A row or cell label built from its parts in a fixed order (title, artist, rating, duration, state); blanks are dropped. */
 internal fun itemLabel(vararg parts: String?): String = parts.filterNot { it.isNullOrBlank() }.joinToString(", ")
@@ -53,7 +60,8 @@ internal fun Modifier.decorative(): Modifier = semantics(mergeDescendants = true
  * An album cell (Home shelves, Albums grid, artist Timeline, Search): its title and artist are read as they are, then the
  * rating its badge shows ("Rated 3 of 5"); the badge itself is not a stop (review H1). Pair with `onClickLabel = "Open album"`.
  */
-internal fun Modifier.albumCell(rating: Int): Modifier = albumCellState(rating)?.let { state -> semantics { stateDescription = state } } ?: this
+internal fun Modifier.albumCell(rating: Int, playing: Boolean = false, resume: dev.coda.core.sync.ResumeProgress? = null): Modifier =
+    albumCellState(rating, playing, resume)?.let { state -> semantics { stateDescription = state } } ?: this
 
 /** "3 of 5 stars" or "Not rated": the one way a rating is said. */
 internal fun ratingState(rating: Int): String = if (rating <= 0) "Not rated" else "$rating of 5 stars"
@@ -114,7 +122,7 @@ internal fun spokenDuration(seconds: Long?): String? {
 }
 
 /**
- * A short status TalkBack says once ("12 results", "Track moved to position 3", "Waiting for connection"): a polite live
+ * A short status TalkBack says once ("12 results", "Song moved to position 3", "Waiting for connection"): a polite live
  * region on a 1 dp node that draws nothing. Place it in an overlay (a Box beside the visible content) so nothing moves.
  *
  * The node stays mounted and only its description changes: Compose sends a live-region change only for a node that

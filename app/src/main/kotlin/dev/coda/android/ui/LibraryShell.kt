@@ -40,6 +40,7 @@ import dev.coda.android.ui.home.*
 import dev.coda.android.ui.player.PlayerLayer
 import dev.coda.android.ui.theme.rememberAccentState
 import dev.coda.core.subsonic.*
+import dev.coda.core.library.PlaylistOrder
 import dev.coda.core.library.PlaylistSort
 import dev.coda.android.settings.appSettings
 import dev.coda.android.ui.library.*
@@ -148,7 +149,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
     fun hereNow(songId: String) = app.offlineLibrary.value?.cache?.contains(songId) == true
     /**
      * Offline, Play and Shuffle take the tracks on the phone only, in the view's order, and say so when
-     * some were left out ("Playing the 7 tracks on this phone"); with none here, "Not on this phone" and nothing changes.
+     * some were left out ("Playing the 7 songs on this phone"); with none here, "Not on this phone" and nothing changes.
      * Online everything as before.
      */
     fun <T> pickForPlay(items: List<T>, start: Int, id: (T) -> String): dev.coda.android.ui.offline.PhonePick<T>? {
@@ -281,6 +282,9 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
     }
     // revision makes the MediaController's event-driven getters observable to Compose.
     val currentId = remember(controller, revision) { controller?.currentMediaItem?.mediaId }
+    /** The mini player's album; until the player has answered after a start, the one the last process ended with. */
+    val playingAlbumId = remember(controller, revision) {
+        controller.let { if (it == null) app.accents.playback.value.identity?.removePrefix("album:") else it.currentMediaItem?.mediaMetadata?.extras?.getString("albumId") } }
     // A controller that is (re)connecting reports nothing: the last playback identity stays.
     val subject = remember(controller, revision) { controller?.let { playbackSubject(it.currentMediaItem) } }
     // With nothing queued, the most recent Continue Listening album is the playback subject (same identity as when it
@@ -311,7 +315,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
     val pageAccent = dev.coda.android.ui.theme.rememberAccentStateOf(pageDisplayed.selection)
     val pageTheme = remember(pageDisplayed.selection) { dev.coda.android.ui.theme.AccentState.of(pageDisplayed.selection) }
     val playbackAccent = rememberAccentState(playbackDisplayed.selection, playerBackdrop = true)
-    fun homeAlbum(id: String) = (homeState.albums + homeState.recentReleases + homeState.recentlyPlayed + homeState.continueListening.map { it.album }).firstOrNull { it.id == id }
+    fun homeAlbum(id: String) = (homeState.albums + homeState.recentlyPlayed + favouritesState.albums.orEmpty() + homeState.continueListening.map { it.album }).firstOrNull { it.id == id }
     /** The cover id the tapped tile showed, until the album page knows its own. */
     var albumHint by remember { mutableStateOf<Pair<String, String?>?>(null) }
     /**
@@ -694,7 +698,8 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                     Refreshable(shown.loading, reload) {
                         AlbumsTab(shown, albumSort, albumsDense == true, fetcher, accent, dev.coda.android.ui.library.TabBackdrop(calmLayer),
                             reload, { openAlbum(it.id, it.artworkId, coverKnown = true) }, { if (!phone) albums.loadMore() }, ::selectAlbumSort, ::setAlbumsDense,
-                            { if (phone) phoneShuffle++ else albums.reshuffle() })
+                            { if (phone) phoneShuffle++ else albums.reshuffle() },
+                            if (albumSort == AlbumSort.PLAYED) homeState.resumeProgress else emptyMap())
                     }
                 }
             }
@@ -766,18 +771,19 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
             else -> {
                 // The backdrop is the shared layer above; with nothing queued (the brand theme), Home stays plain base.
                 val reloadHome = {
-                    home.refresh(); controller?.sendCustomCommand(androidx.media3.session.SessionCommand(dev.coda.android.playback.HANDOFF_REFRESH, android.os.Bundle.EMPTY), android.os.Bundle.EMPTY)
+                    home.refresh(); favourites.load(refresh = true); controller?.sendCustomCommand(androidx.media3.session.SessionCommand(dev.coda.android.playback.HANDOFF_REFRESH, android.os.Bundle.EMPTY), android.os.Bundle.EMPTY)
                     Unit
                 }
-                // Offline, Home from the phone (shelves on the catalogue, Continue Listening where the next track is here,
-                // no handoff offer); back online it stays until the live shelves are in.
+                // Offline, Home from the phone (shelves on the catalogue, no handoff offer); back online it stays until the live shelves are in.
                 val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, homeState.answers, { homeState.loading }, { home.refresh() })
-                val liveHome = remember(homeState, handoffOffer) { homeState.copy(handoff = handoffOffer) }
-                val phoneHome = remember(fromPhone, homeState.continueListening, homeState.resumeProgress, phoneLibrary.revision) {
-                    if (fromPhone) phoneLibrary.home(homeState) else null }
+                val liveHome = remember(homeState, handoffOffer, favouritesState, playingAlbumId) {
+                    homeState.copy(handoff = handoffOffer, favourites = favouritesState.albums.orEmpty(), playingAlbumId = playingAlbumId) }
+                val phoneHome = remember(fromPhone, liveHome, phoneLibrary.revision) { if (fromPhone) phoneLibrary.home(liveHome) else null }
                 dev.coda.android.ui.offline.PhoneOrLive(fromPhone, phoneHome, liveHome, phoneLibrary.onPhone, homeState.loading, homeState.failed) { shownHome ->
                 Refreshable(shownHome.loading, reloadHome) {
-                HomeScreen(shownHome, fetcher, reloadHome,
+                // In the order the Playlists tab has, which the shelf's heading opens (BP-U-60).
+                val ordered = remember(shownHome, playlistSort) { shownHome.copy(playlists = PlaylistOrder.sort(playlistSort, shownHome.playlists)) }
+                HomeScreen(ordered, fetcher, reloadHome,
                     resumeHandoff = { identity -> controller?.sendCustomCommand(androidx.media3.session.SessionCommand(dev.coda.android.playback.HANDOFF_CONTINUE, android.os.Bundle.EMPTY), android.os.Bundle().apply { putString("identity", identity) }) },
                     dismissHandoff = { identity -> controller?.sendCustomCommand(androidx.media3.session.SessionCommand(dev.coda.android.playback.HANDOFF_DISMISS, android.os.Bundle.EMPTY), android.os.Bundle().apply { putString("identity", identity) }) },
                     undoDismissHandoff = { identity -> controller?.sendCustomCommand(androidx.media3.session.SessionCommand(dev.coda.android.playback.HANDOFF_UNDO_DISMISS, android.os.Bundle.EMPTY), android.os.Bundle().apply { putString("identity", identity) }) },

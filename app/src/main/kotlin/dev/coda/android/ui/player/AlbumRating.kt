@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
+import dev.coda.android.playback.intOrNull
 import dev.coda.android.ui.library.LocalLibrarySession
 import dev.coda.android.ui.library.RatingControl
 import kotlinx.coroutines.CancellationException
@@ -17,7 +18,7 @@ import kotlinx.coroutines.CancellationException
 @Composable
 internal fun AlbumRatingControl(extras: Bundle?, tint: Color) {
     val albumId = extras?.getString("albumId")?.takeIf { it.isNotEmpty() } ?: return
-    val known = extras.takeIf { it.containsKey("albumRating") }?.getInt("albumRating")
+    val known = extras.intOrNull("albumRating")
     val session = LocalLibrarySession.current
     val fetched by produceState<Int?>(null, albumId, known) {
         value = null

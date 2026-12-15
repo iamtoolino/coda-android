@@ -1,5 +1,6 @@
 package dev.coda.android.ui.offline
 
+import dev.coda.core.library.songCount
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -350,10 +351,10 @@ fun <T> pickOnPhone(items: List<T>, start: Int = 0, has: (T) -> Boolean): PhoneP
 }
 
 /** The Night snackbar when Play or Shuffle left tracks out. */
-fun playingOnPhone(count: Int) = "Playing the $count ${if (count == 1) "track" else "tracks"} on this phone"
+fun playingOnPhone(count: Int) = "Playing the ${songCount(count)} on this phone"
 
-/** The queue's confirmation, offline with tracks left out: "Added to queue: Name · the 7 tracks on this phone". */
-fun queuedOnPhone(line: String, count: Int) = "$line · the $count ${if (count == 1) "track" else "tracks"} on this phone"
+/** The queue's confirmation, offline with songs left out: "Added to queue: Name · the 7 songs on this phone". */
+fun queuedOnPhone(line: String, count: Int) = "$line · the ${songCount(count)} on this phone"
 
 /** Null outside the shell (standalone page tests): pages then behave as before. */
 val LocalOfflineViews = compositionLocalOf<OfflineViewsState?> { null }

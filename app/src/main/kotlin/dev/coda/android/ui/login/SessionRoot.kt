@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.coda.android.ui.common.kickerStyle
 import dev.coda.android.session.*
 import dev.coda.android.ui.theme.LoginAccent
 import kotlinx.coroutines.launch

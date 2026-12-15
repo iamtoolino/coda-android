@@ -15,8 +15,4 @@
         <item quantity="one">%d star</item>
         <item quantity="other">%d stars</item>
     </plurals>
-    <plurals name="tracks">
-        <item quantity="one">%d track</item>
-        <item quantity="other">%d tracks</item>
-    </plurals>
 </resources>

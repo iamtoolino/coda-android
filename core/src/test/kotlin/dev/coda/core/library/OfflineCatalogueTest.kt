@@ -401,9 +401,9 @@ class OfflineCatalogueTest {
         assertEquals("2 of 3", count.label)
     }
 
-    @Test fun thePlaylistRowSaysOneOfTwoTracks() {
+    @Test fun thePlaylistRowSaysOneOfTwoSongs() {
         store = LibraryStore(File(tmp.root, "n.db"), ::build)
-        val line = PlaylistOrder.metadata(Playlist("pl-1", "Mix", songCount = 2, duration = 600), PlaylistSort.NAME, locale = Locale.ROOT, tracks = "1 of 2 tracks")
-        assertEquals("1 of 2 tracks · 10 min", line)
+        val line = PlaylistOrder.metadata(Playlist("pl-1", "Mix", songCount = 2, duration = 600), PlaylistSort.NAME, locale = Locale.ROOT, songs = "1 of 2 songs")
+        assertEquals("1 of 2 songs · 10m", line)
     }
 }

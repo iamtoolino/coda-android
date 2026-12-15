@@ -90,7 +90,7 @@ class CodaPlayer(
             .setPlaybackState(playbackState)
             .setIsLoading(loadingFor(playbackState, state.isBuffering))
             .setContentPositionMs { if (state.status == "Finished") state.queue.lastOrNull()?.durationMs ?: 0 else controller.positionMs }
-        state.failure?.takeIf { playbackState == Player.STATE_IDLE }?.let { builder.setPlayerError(PlaybackException("Can't play this track", null,
+        state.failure?.takeIf { playbackState == Player.STATE_IDLE }?.let { builder.setPlayerError(PlaybackException("Can't play this song", null,
             when (it) {
                 PlaybackFailure.NotFound -> PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
                 PlaybackFailure.Decode -> PlaybackException.ERROR_CODE_DECODING_FAILED
@@ -189,6 +189,8 @@ class CodaPlayer(
                     entry.albumRating?.let { putInt("albumRating", it) }
                     putString("formatName", entry.formatName)
                     entry.bitRate?.let { putInt("bitRate", it) }
+                    entry.bitDepth?.let { putInt("bitDepth", it) }
+                    entry.sampleRate?.let { putInt("sampleRate", it) }
                     putString("albumContinuationId", entry.albumContinuationId)
                     putBoolean("cached", entry.source is TrackSource.CachedFile)
                     putReplayGain(entry.replayGain) })

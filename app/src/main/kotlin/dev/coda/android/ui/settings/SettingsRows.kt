@@ -52,7 +52,7 @@ internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable Co
 @Composable
 internal fun SettingsRowDivider() = HorizontalDivider(thickness = 1.dp, color = Hairline)
 
-/** The leading icon tile of a settings row; also used by the Tracks cached ahead slider row so titles line up. */
+/** The leading icon tile of a settings row; also used by the Songs cached ahead slider row so titles line up. */
 @Composable
 internal fun SettingsIconTile(icon: ImageVector, color: Color = Text1) =
     Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(LeadColor), Alignment.Center) {

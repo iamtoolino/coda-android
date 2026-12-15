@@ -184,7 +184,7 @@ internal fun searchedText(old: TextFieldValue, new: TextFieldValue): String? = n
             // Tracks: 56 dp rows, 40 dp cover (radius 4) and never a badge, 15 sp regular title, "artist · album", the duration at the right edge.
             items(state.results.songs, key = { "song-${it.id}" }) { song ->
                 Row(Modifier.fillMaxWidth().testTag("result-song-${song.id}").combinedClickable(onClick = { play(song) }, onLongClick = { menus?.track(song) },
-                    onLongClickLabel = "Track actions").heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    onLongClickLabel = "Song actions").heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     CoverImage(fetcher, song.albumArtworkId, Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)))
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Match(song.title, state.query, accent, 15.sp, FontWeight.Normal, 20.sp)
