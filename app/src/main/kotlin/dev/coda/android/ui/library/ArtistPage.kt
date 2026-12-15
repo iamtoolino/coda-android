@@ -53,11 +53,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.coda.android.R
 import dev.coda.android.artwork.CoverArtFetcher
 import dev.coda.android.artwork.CoverImage
+import dev.coda.android.artwork.CoverPlaceholder
 import dev.coda.android.ui.common.*
 import dev.coda.android.ui.theme.AccentState
 import dev.coda.android.ui.theme.Base
@@ -72,7 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun ArtistName(name: String, max: Int, min: Int, modifier: Modifier = Modifier) {
+private fun ArtistName(name: String, max: Float, min: Float, modifier: Modifier = Modifier) {
     val large = LocalDensity.current.fontScale > 1.3f
     val style = TextStyle(color = LibText1, fontWeight = FontWeight(800), fontSize = max.sp, lineHeight = (max + 4).sp, letterSpacing = (-0.5).sp)
     // The block is always as tall as one line at the largest step (measured with the same style), so the
@@ -91,6 +93,8 @@ private fun ArtistName(name: String, max: Int, min: Int, modifier: Modifier = Mo
 private const val BannerBiasY = -.33f
 /** The banner's drawn height; the photo colours sample its visible window. */
 private const val BannerHeightDp = 300
+/** The banner monogram's size to the banner's width on a 412 dp phone: a square's initials keep that proportion. */
+private const val MonogramToBanner = 190f / 412f
 /** Neutral avatar (pinned bar, no photo): #26292E with white initials, no accent. */
 private val NeutralAvatar = AccentState(LibText1, LibText1, LibText1, Base, Color(0xFF26292E), Color(0xFF26292E))
 /** Timeline years without a photo colour (DS-11 grey): the on-surface text at 62 %. */
@@ -152,12 +156,13 @@ private object ArtistPhotoColors {
 private fun rememberArtistColors(artist: Artist?, fetcher: CoverArtFetcher): Pair<State<Color>, State<Color>> {
     val graphite = ArtistBackdrop.Graphite.composeColor()
     val photoId = artist?.coverArt
-    val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    // The portrait phone's banner in every orientation, so the page never changes colour when the phone is turned; the square photo on large windows.
+    val viewWidth = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp.let { if (it >= 600) BannerHeightDp else it }
     val revision by fetcher.revision.collectAsState()
     val store = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? dev.coda.android.CodaApp)?.library
-    val photo by produceState(photoId?.let { ArtistPhotoColors.cached(fetcher, it) }, fetcher, photoId, screenWidth, revision) {
+    val photo by produceState(photoId?.let { ArtistPhotoColors.cached(fetcher, it) }, fetcher, photoId, viewWidth, revision) {
         if (photoId == null) { value = null; return@produceState }
-        value = ArtistPhotoColors.cached(fetcher, photoId) ?: try { ArtistPhotoColors.derive(fetcher, artist?.id.orEmpty(), photoId, screenWidth, BannerHeightDp, store) }
+        value = ArtistPhotoColors.cached(fetcher, photoId) ?: try { ArtistPhotoColors.derive(fetcher, artist?.id.orEmpty(), photoId, viewWidth, BannerHeightDp, store) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
     }
     val yearAlpha = ArtistBackdrop.YEAR_ALPHA.toFloat()
@@ -190,7 +195,7 @@ private fun Modifier.artistBackdrop(top: () -> Color, middle: Float) = drawBehin
  * "Discography" heading with the sort control and one Timeline row per release (the same rows for 1, few and many
  * releases), then "Appears on" in the same rows. No divider line. The page colour and the year colour come from the
  * artist photo (AR-3 Artist-photo); the dock keeps the accent. Best of, Play newest (or Play for one release), Shuffle and
- * Add to queue live in ⋮.
+ * Add to queue live in ⋮. Every window wider than phone portrait frames a square photo instead of the banner (BP-U-81).
  */
 @Composable fun ArtistScreen(state: LibraryState, fetcher: CoverArtFetcher,
     newest: Boolean, sort: () -> Unit, back: () -> Unit, retry: () -> Unit,
@@ -199,6 +204,8 @@ private fun Modifier.artistBackdrop(top: () -> Color, middle: Float) = drawBehin
     val layout = state.projection.layout(newest)
     val albums = layout.albums
     val appearances = state.projection.appearancesLayout(newest)
+    val wide = wideDetail()
+    val cover = if (wide?.shape == WindowShape.PhoneLandscape) 88.dp else 112.dp
     val (pageColor, yearColor) = rememberArtistColors(page?.artist, fetcher)
     // From the 130 % font step on, the years move above the rows ("Years above"), so the title keeps the full
     // width; at 130 % a 4-digit year in the app font no longer fits the 46 dp column (Android's steps: 1.15, 1.3, 1.5…).
@@ -223,51 +230,94 @@ private fun Modifier.artistBackdrop(top: () -> Color, middle: Float) = drawBehin
         list.scrollToItem(index, offset); restore = null
     }
     val density = LocalDensity.current
-    val statusPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
+    // The bar's bottom: where a wide page's content starts, else 56 dp under the status bar.
+    val barBottom = with(density) { (wide?.top ?: (statusBarTop() + 56.dp)).toPx() }
     // The name's bottom inside the header item. Pinning reads it against the list's scroll offset: the header's own
     // global position isn't reported when only the lazy list's placement moves it (a short list that never scrolls the
     // header out kept the bar pinned after scrolling back to the top).
     var nameBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
-    val pinned by remember { derivedStateOf { list.firstVisibleItemIndex > 0 ||
-        nameBottom - list.firstVisibleItemScrollOffset < statusPx + with(density) { 56.dp.toPx() } } }
+    val pinned by remember(barBottom) { derivedStateOf { list.firstVisibleItemIndex > 0 ||
+        nameBottom - list.firstVisibleItemScrollOffset < barBottom } }
+    // A wide page measures the name with the list's top padding, as the album page does its title block.
+    val space = remember { ItemSpace() }
+    space.top = wide?.let { with(density) { it.top.toPx() } } ?: 0f
     val menus = dev.coda.android.ui.menu.LocalItemMenus.current
     // The page's ⋮ opens the one artist sheet.
-    val overflow: @Composable (Modifier) -> Unit = { modifier ->
-        IconButton(onClick = { page?.let { menus?.artist(it.artist, { artistMenuColors(yearColor.value) }) } }, modifier.testTag("artistMenu"), enabled = page != null) {
-            Icon(Icons.Default.MoreVert, "Artist actions")
+    val openMenu = { page?.let { menus?.artist(it.artist, { artistMenuColors(yearColor.value) }) }; Unit }
+    val overflow: @Composable () -> Unit = {
+        IconButton(openMenu, Modifier.testTag("artistMenu"), enabled = page != null) { Icon(Icons.Default.MoreVert, "Artist actions") }
+    }
+    /** The header item: its [lead] (banner and name, or the wide header), then the load states and the Discography heading. */
+    @Composable fun Header(modifier: Modifier = Modifier, lead: @Composable () -> Unit) {
+        Column(modifier) {
+            lead()
+            if (page == null && state.failed) dev.coda.android.ui.offline.CantLoadBlock("Couldn't load artist",
+                if (state.offline) "You're offline and this artist isn't saved on this phone." else "Check your connection and try again.", retry)
+            if (page != null) {
+                if (albums.isEmpty()) Text("No albums by this artist in your library", Modifier.padding(horizontal = TextInset, vertical = 8.dp))
+                // The heading row sits 26 dp under the meta line; the rows start 6 dp below it (12 dp row gap, so 10 + 12).
+                else DiscographyHeading("Discography", Modifier.padding(bottom = if (yearsAbove) 0.dp else 10.dp).testTag("artistDiscographyHeader")) {
+                    TimelineSort(newest, sort)
+                }
+            }
         }
     }
+    /** Everything after the header, the same in every layout: the Timeline, then "Appears on". */
+    val releases: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        if (page == null && state.loading) items(4) { SkeletonRow(yearsAbove, cover) }
+        itemsIndexed(albums, key = { _, album -> album.id }) { index, album ->
+            TimelineRow(album, layout.yearLabels[index], { yearColor.value }, yearsAbove, null, fetcher, open, cover)
+        }
+        if (appearances.albums.isNotEmpty()) {
+            item(key = "appearsOn") { DiscographyHeading("Appears on", Modifier.padding(top = if (yearsAbove) 12.dp else 16.dp).testTag("artistAppearsOn")) {} }
+            itemsIndexed(appearances.albums, key = { _, album -> "appearance-${album.id}" }) { index, album ->
+                TimelineRow(album, appearances.yearLabels[index], { yearColor.value }, yearsAbove, album.artistName.takeIf { it.isNotBlank() },
+                    fetcher, open, cover, tag = "artist-appearance-${album.id}")
+            }
+        }
+    }
+    val bottom = dev.coda.android.ui.shell.LocalDockPadding.current + 16.dp
     Box(Modifier.fillMaxSize().artistBackdrop({ pageColor.value }, .45f).pageSemantics(page?.artist?.name ?: "Artist").testTag("artistBackdrop").semantics {
         set(ArtistPageColorKey, pageColor.value.toArgb()); set(ArtistYearColorKey, yearColor.value.toArgb())
     }) {
-        LazyColumn(Modifier.fillMaxSize().testTag("discography"), state = list,
-            contentPadding = PaddingValues(bottom = dev.coda.android.ui.shell.LocalDockPadding.current + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item(key = "header") {
-                Column {
-                    StageHeader(page?.artist, state, albums, fetcher) { nameBottom = it }
-                    if (page == null && state.failed) dev.coda.android.ui.offline.CantLoadBlock("Couldn't load artist",
-                        if (state.offline) "You're offline and this artist isn't saved on this phone." else "Check your connection and try again.", retry)
-                    if (page != null) {
-                        if (albums.isEmpty()) Text("No albums by this artist in your library", Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                        // The heading row sits 26 dp under the meta line; the rows start 6 dp below it (12 dp row gap, so 10 + 12).
-                        else DiscographyHeading("Discography", Modifier.padding(bottom = if (yearsAbove) 0.dp else 10.dp).testTag("artistDiscographyHeader")) {
-                            TimelineSort(newest, sort)
+        if (wide != null) {
+            val photo: @Composable (Modifier) -> Unit = { modifier ->
+                Box(modifier.framedArt().testTag("artistPhoto")) {
+                    CoverPlaceholder(missing = false)
+                    page?.artist?.let { ArtistPhoto(it, fetcher, Modifier.fillMaxSize()) { ArtistMonogram(it, Modifier.fillMaxSize(), wide.art) } }
+                }
+            }
+            WideDetailLayout(wide, back, openMenu, "Artist actions", "artistMenu", menuEnabled = page != null,
+                list = list, barShown = pinned, art = photo) {
+                LazyColumn(Modifier.fillMaxSize().testTag("discography"), state = list,
+                    contentPadding = PaddingValues(start = wide.listStart, end = wide.listEnd, top = wide.top, bottom = bottom),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item(key = "header") {
+                        Header(Modifier.onPlaced(space::item)) {
+                            WideDetailHeader(wide, photo) {
+                                Column(Modifier.padding(horizontal = TextInset)) {
+                                    if (page?.artist == null && state.loading) { DelayedProgress(true); SkeletonText() }
+                                    page?.artist?.let { artist ->
+                                        ArtistIdentity(artist, albums, DetailType.of(wide.shape, name = true).titleSp, kicker = false) { name ->
+                                            space.part("name", name) { _, bottom -> nameBottom = bottom }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+                    releases()
                 }
+                // The bar spans the scrolling column; Back and ⋮ stay above it.
+                ArtistPinnedBar(pinned && page != null, page?.artist, fetcher, { pageColor.value }, WideTopRow,
+                    Modifier.height(wide.top), PageSides(wide.barStart, wide.barEnd))
             }
-            if (page == null && state.loading) items(4) { SkeletonRow(yearsAbove) }
-            itemsIndexed(albums, key = { _, album -> album.id }) { index, album ->
-                TimelineRow(album, layout.yearLabels[index], { yearColor.value }, yearsAbove, null, fetcher, open)
-            }
-            if (appearances.albums.isNotEmpty()) {
-                item(key = "appearsOn") { DiscographyHeading("Appears on", Modifier.padding(top = if (yearsAbove) 12.dp else 16.dp).testTag("artistAppearsOn")) {} }
-                itemsIndexed(appearances.albums, key = { _, album -> "appearance-${album.id}" }) { index, album ->
-                    TimelineRow(album, appearances.yearLabels[index], { yearColor.value }, yearsAbove, album.artistName.takeIf { it.isNotBlank() },
-                        fetcher, open, tag = "artist-appearance-${album.id}")
-                }
-            }
+            return@Box
+        }
+        LazyColumn(Modifier.fillMaxSize().testTag("discography"), state = list,
+            contentPadding = PaddingValues(bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item(key = "header") { Header { StageHeader(page?.artist, state, albums, fetcher) { nameBottom = it } } }
+            releases()
         }
         // Glass back and overflow over the banner until the pinned bar takes over.
         if (!pinned) {
@@ -276,18 +326,31 @@ private fun Modifier.artistBackdrop(top: () -> Color, middle: Float) = drawBehin
             StageBackButton(back, Modifier.statusBarsPadding().pageHeader())
             Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(4.dp).size(48.dp).pageHeader(), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(40.dp).background(Color.Black.copy(alpha = .36f), CircleShape))
-                overflow(Modifier)
+                overflow()
             }
         }
-        AnimatedVisibility(pinned && page != null, Modifier.pageHeader(), enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
-            Row(Modifier.fillMaxWidth().drawBehind { drawRect(pageColor.value) }.drawWithContent {
-                drawContent(); drawRect(LibOutline, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
-            }.statusBarsPadding().height(56.dp).testTag("artistPinnedBar"), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                page?.artist?.let { ArtistAvatar(it, fetcher, 32.dp, NeutralAvatar) }
-                Text(page?.artist?.name.orEmpty(), Modifier.weight(1f).padding(start = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold,
+        ArtistPinnedBar(pinned && page != null, page?.artist, fetcher, { pageColor.value }, 56.dp,
+            leading = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }, trailing = overflow)
+    }
+}
+
+/**
+ * The bar that takes over once the name has scrolled under it: the page colour with a 1 dp rule at its foot, then the
+ * 32 dp avatar and the name between [leading] and [trailing], in a [row] under the status bar, [sides] free.
+ */
+@Composable
+private fun ArtistPinnedBar(visible: Boolean, artist: Artist?, fetcher: CoverArtFetcher, color: () -> Color, row: Dp, modifier: Modifier = Modifier,
+    sides: PageSides = PageSides(0.dp, 0.dp), leading: @Composable () -> Unit = {}, trailing: @Composable () -> Unit = {}) {
+    AnimatedVisibility(visible, Modifier.pageHeader(), enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
+        Box(modifier.fillMaxWidth().drawBehind { drawRect(color()) }.drawWithContent {
+            drawContent(); drawRect(LibOutline, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+        }.testTag("artistPinnedBar")) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().height(row).padding(start = sides.start, end = sides.end), verticalAlignment = Alignment.CenterVertically) {
+                leading()
+                artist?.let { ArtistAvatar(it, fetcher, 32.dp, NeutralAvatar) }
+                Text(artist?.name.orEmpty(), Modifier.weight(1f).padding(start = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     color = LibText1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                overflow(Modifier)
+                trailing()
             }
         }
     }
@@ -296,7 +359,7 @@ private fun Modifier.artistBackdrop(top: () -> Color, middle: Float) = drawBehin
 /** "Discography" / "Appears on" heading row on the 20 dp text edge (20 sp bold), with an optional trailing control. */
 @Composable
 private fun DiscographyHeading(title: String, modifier: Modifier, trailing: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 26.dp).heightIn(min = 48.dp),
+    Row(modifier.fillMaxWidth().padding(start = TextInset, end = 12.dp, top = 26.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = LibText1,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -319,21 +382,21 @@ private fun TimelineSort(newest: Boolean, sort: () -> Unit) {
 
 /**
  * One AR-3 Timeline row (DS-15 "Compact years", PF-9b covers): a 46 dp year column ([year] only on the first row of a year, 15 sp, weight 800,
- * in [yearColor], read at draw time) on the cover's top line, a 112 dp cover with the rating badge (Medium, in the artist colour: the page's view
+ * in [yearColor], read at draw time) on the cover's top line, a [cover] of 112 dp (88 in phone landscape) with the rating badge (Medium, in the artist colour: the page's view
  * accent), the title in 16 sp on up to two lines and the meta line "[artist ·] type · N songs". [yearsAbove] (font
  * above 130 %) puts the year on its own line instead.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TimelineRow(album: Album, year: String?, yearColor: () -> Color, yearsAbove: Boolean, artist: String?,
-    fetcher: CoverArtFetcher, open: (Album) -> Unit,
+    fetcher: CoverArtFetcher, open: (Album) -> Unit, cover: Dp,
     tag: String = "artist-album-${album.id}") {
     val menus = dev.coda.android.ui.menu.LocalItemMenus.current
     @Composable fun Year(modifier: Modifier) = androidx.compose.foundation.text.BasicText(year.orEmpty(), modifier.testTag("artistYear-${album.id}"),
         style = Tabular.copy(fontSize = 15.sp, fontWeight = FontWeight(800), letterSpacing = (-0.15).sp),
         maxLines = 1, softWrap = false, color = yearColor)
     Column {
-        if (yearsAbove && year != null) Year(Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp).semantics { heading() })
+        if (yearsAbove && year != null) Year(Modifier.padding(start = TextInset, top = 12.dp, bottom = 8.dp).semantics { heading() })
         val rating = currentRating(album.id, album.userRating)
         Row(Modifier.fillMaxWidth().testTag(tag).combinedClickable(onClick = { open(album) }, onClickLabel = "Open album", onLongClickLabel = "Album actions",
                 // The album sheet; Go to artist is hidden on the artist's own releases (shown for appearances).
@@ -341,11 +404,11 @@ private fun TimelineRow(album: Album, year: String?, yearColor: () -> Color, yea
             // The year (when the row does not show it) and the badge's rating, after the title.
             .semantics { listOfNotNull(if (year == null) album.year?.toString() else null, albumCellState(rating)).takeIf { it.isNotEmpty() }
                 ?.let { stateDescription = it.joinToString(", ") } }
-            .padding(horizontal = 20.dp).heightIn(min = TimelineCover), verticalAlignment = Alignment.CenterVertically) {
+            .padding(horizontal = TextInset).heightIn(min = cover), verticalAlignment = Alignment.CenterVertically) {
             // Year, cover and the title/meta column are centred on the cover (PO pick "Centred, 500").
             if (!yearsAbove) Year(Modifier.width(46.dp))
             Box(Modifier.testTag("artistCover-${album.id}")) {
-                CoverImage(fetcher, album.artworkId, Modifier.size(TimelineCover).clip(RoundedCornerShape(10.dp)))
+                CoverImage(fetcher, album.artworkId, Modifier.size(cover).clip(RoundedCornerShape(10.dp)))
                 TimelineBadge(rating, yearColor)
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -364,9 +427,6 @@ private fun TimelineRow(album: Album, year: String?, yearColor: () -> Color, yea
     }
 }
 
-/** The Timeline cover's size (AR-3 had 64 dp; the PO asked for bigger covers and accepts the longer scroll). */
-private val TimelineCover = 112.dp
-
 /**
  * The Timeline cover's rating badge (Medium) in the artist colour, the artist page's view accent ([yearColor] made opaque). Its own small
  * scope: while the artist colour fades in, only this badge recomposes, never the row.
@@ -379,12 +439,12 @@ private fun BoxScope.TimelineBadge(rating: Int, yearColor: () -> Color) {
     }
 }
 
-/** A loading Timeline row: the year column, a 112 dp cover and two text lines. */
+/** A loading Timeline row: the year column, a [cover] and two text lines. */
 @Composable
-private fun SkeletonRow(yearsAbove: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(TimelineCover), verticalAlignment = Alignment.CenterVertically) {
+private fun SkeletonRow(yearsAbove: Boolean, cover: Dp) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = TextInset).height(cover), verticalAlignment = Alignment.CenterVertically) {
         if (!yearsAbove) Spacer(Modifier.width(46.dp))
-        Skeleton(Modifier.size(TimelineCover), radius = 10)
+        Skeleton(Modifier.size(cover), radius = 10)
         SkeletonText(Modifier.weight(1f).padding(start = 14.dp))
     }
 }
@@ -399,24 +459,15 @@ private fun StageHeader(artist: Artist?, state: LibraryState, albums: List<Album
             drawContent()
             drawRect(Brush.verticalGradient(0f to Color.Black, .5f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
         }) {
-            // No photo, or one that failed to load: initials in white at 7 % (no accent). A photo still loading is only the dark tile.
-            val initialsBanner: @Composable BoxScope.() -> Unit = {
-                if (artist != null) Box(Modifier.fillMaxWidth().height(272.dp).clipToBounds().testTag("artistBannerInitials")) {
-                    Text(initials(artist.name), Modifier.align(Alignment.BottomEnd).offset(18.dp, 34.dp).wrapContentSize(unbounded = true).clearAndSetSemantics { },
-                        fontSize = with(LocalDensity.current) { 190.dp.toSp() }, lineHeight = with(LocalDensity.current) { 190.dp.toSp() },
-                        fontWeight = FontWeight(800), color = Color.White.copy(alpha = .07f), maxLines = 1, softWrap = false)
-                }
-            }
-            if (artist?.coverArt != null) CoverImage(fetcher, artist.coverArt, Modifier.fillMaxSize().testTag("artistBanner"), 1440, BiasAlignment(0f, BannerBiasY), missing = initialsBanner)
-            else initialsBanner()
+            artist?.let { ArtistPhoto(it, fetcher, Modifier.fillMaxSize()) { ArtistMonogram(it, Modifier.fillMaxWidth().height(272.dp)) } }
             Box(Modifier.fillMaxWidth().height(104.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .55f), Color.Transparent))))
             Box(Modifier.fillMaxWidth().padding(top = 150.dp).height(150.dp).background(Brush.verticalGradient(
                 0f to Color.Transparent, .5f to Color.Black.copy(alpha = .28f), 1f to Color.Transparent)))
         }
-        Column(Modifier.padding(horizontal = 20.dp)) {
+        Column(Modifier.padding(horizontal = TextInset)) {
             if (artist == null && state.loading) { DelayedProgress(true); SkeletonText() }
             val top = with(LocalDensity.current) { 196.dp.toPx() }
-            if (artist != null) ArtistIdentity(artist, albums, 32, 22) { nameBottom(top + it) }
+            if (artist != null) ArtistIdentity(artist, albums, 32f, kicker = true) { nameBottom(top + it.positionInParent().y + it.size.height) }
         }
     }, modifier = Modifier.fillMaxWidth().testTag("artistStage")) { measurables, constraints ->
         val width = constraints.maxWidth
@@ -429,20 +480,41 @@ private fun StageHeader(artist: Artist?, state: LibraryState, albums: List<Album
     }
 }
 
-/** Autosized name and meta (genre appended to the meta line). */
+/** The artist's photo; none, or one that failed to load, shows the [monogram]. A photo still loading is only the dark tile. */
 @Composable
-private fun ArtistIdentity(artist: Artist, albums: List<Album>, max: Int, min: Int, nameBottom: (Float) -> Unit) {
+private fun ArtistPhoto(artist: Artist, fetcher: CoverArtFetcher, modifier: Modifier, monogram: @Composable BoxScope.() -> Unit) {
+    if (artist.coverArt != null) CoverImage(fetcher, artist.coverArt, modifier.testTag("artistBanner"), 1440, BiasAlignment(0f, BannerBiasY), missing = monogram)
+    else Box(modifier, content = monogram)
+}
+
+/**
+ * No photo: the artist's initials in white at 7 % (no accent) at the bottom end of [modifier]'s box. The banner's are 190 dp and
+ * cropped past its end; in a [square] photo's place they keep their proportion to the width and stay inside.
+ */
+@Composable
+private fun ArtistMonogram(artist: Artist, modifier: Modifier, square: Dp? = null) {
+    val size = square?.let { it * MonogramToBanner } ?: 190.dp
+    val end = if (square == null) 18.dp else 0.dp
+    val sp = with(LocalDensity.current) { size.toSp() }
+    Box(modifier.clipToBounds().testTag("artistBannerInitials")) {
+        Text(initials(artist.name), Modifier.align(Alignment.BottomEnd).offset(end, 34.dp * (size / 190.dp)).wrapContentSize(unbounded = true).clearAndSetSemantics { },
+            fontSize = sp, lineHeight = sp, fontWeight = FontWeight(800), color = Color.White.copy(alpha = .07f), maxLines = 1, softWrap = false)
+    }
+}
+
+/** The name, stepped down from [max] to fit, and the meta line (with the genre). [name] gets the name's coordinates once placed. */
+@Composable
+private fun ArtistIdentity(artist: Artist, albums: List<Album>, max: Float, kicker: Boolean, name: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit) {
     val years = albums.mapNotNull { it.releaseYear }
     val span = if (years.isEmpty()) null else if (years.min() == years.max()) "${years.min()}" else "${years.min()}–${years.max()}"
     val releases = pluralStringResource(R.plurals.releases, albums.size, albums.size)
-    // The "ARTIST" kicker is gone; its line stays empty (measured with the kicker's old style, so it follows the
-    // font scale) and the name and meta don't move.
-    val kicker = rememberTextMeasurer().measure("ARTIST", LocalTextStyle.current.merge(
-        TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp))).size.height
-    Spacer(Modifier.height(with(LocalDensity.current) { kicker.toDp() }))
-    ArtistName(artist.name, max, min, Modifier.onPlaced {
-        nameBottom(it.positionInParent().y + it.size.height)
-    })
+    // The banner places the name by an empty line above it, which follows the font scale.
+    if (kicker) {
+        val line = rememberTextMeasurer().measure("ARTIST", LocalTextStyle.current.merge(
+            TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp))).size.height
+        Spacer(Modifier.height(with(LocalDensity.current) { line.toDp() }))
+    }
+    ArtistName(artist.name, max, 22f, Modifier.onPlaced(name))
     Text(listOfNotNull(releases, span, artist.genre?.takeIf { it.isNotBlank() }).joinToString(" · "), fontSize = 13.sp,
         color = LibText2, style = Tabular, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

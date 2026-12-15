@@ -48,6 +48,7 @@ These five define the product and aren't traded against other goals.
 | REQ-MOB-6 | A mini player on every library screen opens Now Playing. The queue is a sheet. |
 | REQ-MOB-7 | Edge-to-edge layout, predictive back, system font scaling and TalkBack. |
 | REQ-MOB-8 | Use little battery: no polling without a reason, and no background requests while paused. |
+| REQ-MOB-9 | Every screen works in portrait and landscape and follows the system's rotation setting. |
 
 ## Settings
 

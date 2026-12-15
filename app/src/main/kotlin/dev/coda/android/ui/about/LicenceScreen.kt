@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.coda.android.ui.common.pageColumnSides
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -30,21 +31,24 @@ fun LicenceScreen(back: () -> Unit) {
             assets.open("licenses/$file").bufferedReader().use { it.readText() }.split("\n\n")
         }
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding().testTag("licences")) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Licences", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp,
-            bottom = dev.coda.android.ui.shell.LocalDockPadding.current + 16.dp)) {
-            item { Text("Coda · Apache License 2.0", style = MaterialTheme.typography.titleMedium) }
-            if (selected == null) {
-                item { TextButton(onClick = { selected = "ThirdPartyNotices.txt" }) { Text("Bundled libraries") } }
-                item { TextButton(onClick = { selected = "FFmpeg-LGPL-2.1.txt" }) { Text("FFmpeg · LGPL-2.1") } }
-                item { TextButton(onClick = { selected = "GoogleSansFlex-OFL.txt" }) { Text("Google Sans Flex · SIL OFL 1.1") } }
-            } else if (notices == null) item { Text("Loading notices…") }
-            items(notices?.size ?: 0) { index ->
-                Text(notices!![index], Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sides = pageColumnSides(maxWidth)
+        Column(Modifier.fillMaxSize().statusBarsPadding().testTag("licences")) {
+            Row(Modifier.padding(start = sides.start, end = sides.end), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                Text("Licences", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = sides.start + 16.dp, top = 16.dp, end = sides.end + 16.dp,
+                bottom = dev.coda.android.ui.shell.LocalDockPadding.current + 16.dp)) {
+                item { Text("Coda · Apache License 2.0", style = MaterialTheme.typography.titleMedium) }
+                if (selected == null) {
+                    item { TextButton(onClick = { selected = "ThirdPartyNotices.txt" }) { Text("Bundled libraries") } }
+                    item { TextButton(onClick = { selected = "FFmpeg-LGPL-2.1.txt" }) { Text("FFmpeg · LGPL-2.1") } }
+                    item { TextButton(onClick = { selected = "GoogleSansFlex-OFL.txt" }) { Text("Google Sans Flex · SIL OFL 1.1") } }
+                } else if (notices == null) item { Text("Loading notices…") }
+                items(notices?.size ?: 0) { index ->
+                    Text(notices!![index], Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }

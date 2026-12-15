@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.session.MediaController
 import dev.coda.android.artwork.*
 import dev.coda.android.ui.player.playbackTime
+import dev.coda.android.ui.common.WindowShape
+import dev.coda.android.ui.common.windowShape
 import dev.coda.android.ui.theme.AccentState
 import dev.coda.core.library.TrackListPresentation
 import dev.coda.android.playback.readReplayGain
@@ -94,11 +96,11 @@ internal fun shouldDismissQueueSheet(offset: Float, velocity: Float, density: Fl
  * ModalBottomSheet norms), slides it off and dismisses it, any other release springs it back. An upward fling never dismisses. A gesture is accepted or ignored as a whole at its start: one that begins while
  * the sheet animates stays ignored until it ends, even after the animation has finished.
  */
-internal class HeaderDismissDrag(private val scope: CoroutineScope, private val screenHeight: Float, private val density: Float) {
+internal class HeaderDismissDrag(private val scope: CoroutineScope, /** Read as it is used: the window can turn under an open queue (BP-U-83). */ private val screenHeight: () -> Float, private val density: Float) {
     var offset by mutableFloatStateOf(0f); private set
     private var animating = false
     private var accepted = false
-    val progress get() = (offset / screenHeight).coerceIn(0f, 1f)
+    val progress get() = (offset / screenHeight()).coerceIn(0f, 1f)
 
     fun begin() { accepted = !animating }
 
@@ -112,7 +114,7 @@ internal class HeaderDismissDrag(private val scope: CoroutineScope, private val 
             val hide = shouldDismissQueueSheet(offset, velocity, density)
             val from = offset
             try {
-                animate(from, if (hide) screenHeight else 0f, velocity.coerceAtLeast(0f), spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> offset = v }
+                animate(from, if (hide) screenHeight() else 0f, velocity.coerceAtLeast(0f), spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> offset = v }
             } finally { animating = false }
             if (hide) dismiss()
         }
@@ -198,6 +200,20 @@ internal fun queueCells(entries: List<QueueEntry>, expanded: Set<UUID> = emptySe
 internal fun queueDragCells(drag: QueueReorder, expanded: Set<UUID>): List<QueueCell> =
     queueCells(if (drag.album) drag.original else drag.preview, expanded)
 
+internal fun queueEntries(controller: MediaController): List<QueueEntry> = queueEntries(List(controller.mediaItemCount, controller::getMediaItemAt))
+
+private fun queueEntries(items: List<androidx.media3.common.MediaItem>): List<QueueEntry> = items.mapIndexed { index, item ->
+    val m = item.mediaMetadata
+    QueueEntry(item.mediaId.removePrefix("song/"), id = m.extras?.getString("queueEntryId")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: UUID.nameUUIDFromBytes("$index:${item.mediaId}".toByteArray()),
+        albumId = m.extras?.getString("albumId"), album = m.albumTitle?.toString().orEmpty(), title = m.title?.toString().orEmpty(),
+        artist = m.artist?.toString().orEmpty(), trackNumber = m.trackNumber, discNumber = m.discNumber,
+        formatName = m.extras?.getString("formatName"), bitRate = m.extras?.takeIf { it.containsKey("bitRate") }?.getInt("bitRate"),
+        year = m.releaseYear, albumArtist = m.albumArtist?.toString(), coverArtId = m.extras?.getString("coverArtId"), durationMs = m.durationMs ?: 0,
+        // "Keep queue offline" stores these entries' metadata, gain included.
+        replayGain = m.extras?.readReplayGain())
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueSheet(controller: MediaController, revision: Int, fetcher: CoverArtFetcher, accent: AccentState, onDismissRequest: () -> Unit) {
@@ -216,17 +232,7 @@ fun QueueSheet(controller: MediaController, revision: Int, fetcher: CoverArtFetc
     val queueScope = rememberCoroutineScope()
     val askNotifications = dev.coda.android.ui.common.rememberNotificationPermissionAsk()
     val items = remember(controller, revision) { List(controller.mediaItemCount, controller::getMediaItemAt) }
-    val entries = remember(items) { items.mapIndexed { index, item ->
-        val m = item.mediaMetadata
-        QueueEntry(item.mediaId.removePrefix("song/"), id = m.extras?.getString("queueEntryId")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                ?: UUID.nameUUIDFromBytes("$index:${item.mediaId}".toByteArray()),
-            albumId = m.extras?.getString("albumId"), album = m.albumTitle?.toString().orEmpty(), title = m.title?.toString().orEmpty(),
-            artist = m.artist?.toString().orEmpty(), trackNumber = m.trackNumber, discNumber = m.discNumber,
-            formatName = m.extras?.getString("formatName"), bitRate = m.extras?.takeIf { it.containsKey("bitRate") }?.getInt("bitRate"),
-            year = m.releaseYear, albumArtist = m.albumArtist?.toString(), coverArtId = m.extras?.getString("coverArtId"), durationMs = m.durationMs ?: 0,
-            // "Keep queue offline" stores these entries' metadata, gain included.
-            replayGain = m.extras?.readReplayGain())
-    } }
+    val entries = remember(items) { queueEntries(items) }
     val latestEntries by rememberUpdatedState(entries)
     val current = controller.currentMediaItemIndex.coerceAtLeast(0)
     val list = rememberLazyListState()
@@ -386,7 +392,9 @@ fun QueueSheet(controller: MediaController, revision: Int, fetcher: CoverArtFetc
     val entriesOnPhone = entries.count { it.songId in cachedSongs }
     // The sheet's own gestures are off, so no touch or scroll on the body can ever move it in any phase. Only the
     // handle and the "Queue" header drive this offset: they drag the sheet down, and a far or fast release hides it.
-    val sheetDrag = remember { HeaderDismissDrag(scope, view.height.toFloat(), density.density) }
+    val sheetDrag = remember(view, density.density) { HeaderDismissDrag(scope, { view.height.toFloat() }, density.density) }
+    // In phone landscape the sheet takes the full height; elsewhere it leaves the page's top in view.
+    val above = if (windowShape() == WindowShape.PhoneLandscape) 0.dp else 80.dp
     ModalBottomSheet(onDismissRequest = { onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         sheetGesturesEnabled = false,
         scrimColor = Color.Black.copy(alpha = .32f * (1f - sheetDrag.progress)),
@@ -394,7 +402,7 @@ fun QueueSheet(controller: MediaController, revision: Int, fetcher: CoverArtFetc
         // The handle bar sits inside the one drag area below, together with the gap and the "Queue" header.
         dragHandle = null,
         // M3 only exposes the TalkBack dismiss action together with its drag gestures, which are off here.
-        modifier = Modifier.statusBarsPadding().padding(top = 80.dp).testTag("queueSheet").semantics { dismiss { onDismiss(); true } }
+        modifier = Modifier.statusBarsPadding().padding(top = above).testTag("queueSheet").semantics { dismiss { onDismiss(); true } }
             .graphicsLayer { translationY = sheetDrag.offset }) {
         // Keep the viewport fixed when an album run becomes a compact drag card.
         // Resizing the modal under the held pointer can cancel the drag or dismiss the sheet.
@@ -596,19 +604,7 @@ private fun QueueAlbum(entry: QueueEntry, tracks: List<QueueEntry>, fetcher: Cov
         CoverImage(fetcher, entry.coverArtId, Modifier.size(40.dp).clip(RoundedCornerShape(7.dp)))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(entry.album.ifEmpty { "Unknown Album" }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val artist = entry.albumArtist ?: entry.artist
-            val year = albumYear(tracks)
-            val totalMs = tracks.sumOf { it.durationMs }
-            val tail = albumSubtitleTail(year, totalMs)
-            val subtitleColor = Color.White.copy(alpha = .6f)
-            // Only the artist truncates; year and duration always stay visible.
-            Row(Modifier.clearAndSetSemantics {
-                contentDescription = albumSubtitleSpoken(artist, year, totalMs)
-                text = androidx.compose.ui.text.AnnotatedString(artist + tail)
-            }) {
-                Text(artist, Modifier.weight(1f, fill = false), fontSize = 12.sp, color = subtitleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(tail, fontSize = 12.sp, color = subtitleColor, maxLines = 1, softWrap = false)
-            }
+            AlbumSubtitle(tracks, fontSize = 12.sp)
         }
         if (playing) Icon(Icons.Default.VolumeUp, "Current album", Modifier.size(18.dp), tint = accent)
         // The header row itself expands (its click and the Expand/Collapse action): the button is for touch.
@@ -619,16 +615,33 @@ private fun QueueAlbum(entry: QueueEntry, tracks: List<QueueEntry>, fetcher: Cov
     }
 }
 
+/** "Artist · 1998 · 54m" for an album's [tracks]. Only the artist truncates; year and length always stay visible. */
 @Composable
-private fun QueueTrack(entry: QueueEntry, played: Boolean, current: Boolean, standalone: Boolean, multiDisc: Boolean, fetcher: CoverArtFetcher, unavailable: Boolean, accent: AccentState,
-    rowSemantics: Modifier = Modifier, play: () -> Unit) {
+internal fun AlbumSubtitle(tracks: List<QueueEntry>, fontSize: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier) {
+    val artist = tracks.first().run { albumArtist ?: artist }
+    val year = albumYear(tracks)
+    val totalMs = tracks.sumOf { it.durationMs }
+    val tail = albumSubtitleTail(year, totalMs)
+    val color = Color.White.copy(alpha = .6f)
+    Row(modifier.clearAndSetSemantics {
+        contentDescription = albumSubtitleSpoken(artist, year, totalMs)
+        text = androidx.compose.ui.text.AnnotatedString(artist + tail)
+    }) {
+        Text(artist, Modifier.weight(1f, fill = false), fontSize = fontSize, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(tail, fontSize = fontSize, color = color, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+internal fun QueueTrack(entry: QueueEntry, played: Boolean, current: Boolean, standalone: Boolean, multiDisc: Boolean, fetcher: CoverArtFetcher, unavailable: Boolean, accent: AccentState,
+    rowSemantics: Modifier = Modifier, surface: Color = QueueSurface, currentSurface: Color = Color(0xFF242528), play: () -> Unit) {
     // Dim contents only: the opaque backing must never fade and reveal the moving backdrop.
     val viewConfiguration = LocalViewConfiguration.current
     val guard = remember(viewConfiguration) { QueueTapGuard { viewConfiguration.longPressTimeoutMillis } }
     val latestPlay by rememberUpdatedState(play)
     // The guard watches the raw pointer events on the Initial pass (before clickable sees the release), so a release
     // that ends a long press never reaches the tap action (seek + play). Taps and drags are unchanged.
-    Row(Modifier.fillMaxWidth().background(if (current) Color(0xFF242528) else QueueSurface).then(rowSemantics)
+    Row(Modifier.fillMaxWidth().background(if (current) currentSurface else surface).then(rowSemantics)
         .pointerInput(guard) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

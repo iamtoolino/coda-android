@@ -38,6 +38,7 @@ import dev.coda.android.session.Session
 import dev.coda.android.ui.album.*
 import dev.coda.android.ui.home.*
 import dev.coda.android.ui.player.PlayerLayer
+import dev.coda.android.ui.shell.aboveDock
 import dev.coda.android.ui.theme.rememberAccentState
 import dev.coda.core.subsonic.*
 import dev.coda.core.library.PlaylistOrder
@@ -500,8 +501,12 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         }) {
     // Material defaults (buttons, switches, progress bars, fields) follow the page accent, never brand gold.
     dev.coda.android.ui.theme.AccentTheme(pageTheme) {
-    val dockState = dev.coda.android.ui.shell.rememberDockState(tab, controller?.currentMediaItem != null)
-    val dockStack = dev.coda.android.ui.shell.expandedStack(controller?.currentMediaItem != null)
+    val dockState = dev.coda.android.ui.shell.rememberDockState(tab, controller?.currentMediaItem != null,
+        short = dev.coda.android.ui.common.windowShape() == dev.coda.android.ui.common.WindowShape.PhoneLandscape)
+    // The rail or the dock (BP-U-82). Beside the rail the lists keep only the navigation bar free at their end.
+    val rail = dev.coda.android.ui.shell.railGeometry()
+    val navBottom = dev.coda.android.ui.common.navBarBottom()
+    val dockStack = if (rail != null) navBottom else dev.coda.android.ui.shell.expandedStack(controller?.currentMediaItem != null)
     // The shell recomposes only when the line changes (a derived value).
     val lineKind = offlineViews.lineKind
     // The lists' bottom padding grows and shrinks with the line, in the same 200 ms, so nothing jumps.
@@ -509,29 +514,35 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         if (lineKind != dev.coda.android.ui.offline.OfflineLineKind.NONE) dev.coda.android.ui.offline.OfflineLineSlot else 0.dp,
         androidx.compose.animation.core.tween(200), label = "Offline line slot")
     CompositionLocalProvider(dev.coda.android.ui.shell.LocalDockPadding provides dockStack + lineSlot,
+        dev.coda.android.ui.common.LocalRail provides (rail != null),
         dev.coda.android.ui.offline.LocalOfflineViews provides offlineViews,
         dev.coda.android.ui.offline.LocalPhoneNotice provides phoneNotice) {
     val playerAccent = rememberAccentState(playbackDisplayed.selection, playerBackdrop = true)
-    PlayerLayer(controller, revision, fetcher, playerAccent, dockTint, dockLayer = { mini, playerDock ->
+    PlayerLayer(controller, revision, fetcher, playerAccent, dockTint, rail, dockLayer = { mini, playerDock ->
         Box(Modifier.fillMaxSize()) {
+            val select: (Int) -> Unit = { index -> tab = index; albumId = null; artistId = null; playlistId = null; settingsOpen = false }
             // P3 (slice a): when the dock folds the line follows it down (no gap above the folded dock). Read inside the dock
             // layer, so a fold recomposes only this layer, never the shell.
             val dockFold = dev.coda.android.ui.shell.dockFold(dockState, controller?.currentMediaItem != null)
-            dev.coda.android.ui.shell.BottomDock(tab, { index ->
-                tab = index; albumId = null; artistId = null; playlistId = null; settingsOpen = false
-            }, dockState, controller?.currentMediaItem != null, pageTheme, playbackAccent,
+            if (rail != null) dev.coda.android.ui.shell.SideRail(rail, tab, select, controller?.currentMediaItem != null, playbackAccent,
+                playerDock.modifier, dockTint, mini)
+            else dev.coda.android.ui.shell.BottomDock(tab, select, dockState, controller?.currentMediaItem != null, pageTheme, playbackAccent,
                 Modifier.align(Alignment.BottomCenter).then(playerDock.modifier), dockTint, mini)
             // Above the dock's shade (drawn by BottomDock over the page), under the player when it opens.
             dev.coda.android.ui.theme.AccentTheme(pageAccent) {
+                // As wide as the dock, or centred in the page beside the rail, which never folds.
+                val safe = dev.coda.android.ui.common.pageSafeSides()
                 dev.coda.android.ui.offline.OfflineLine(lineKind, offlineViews.choose,
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = dockStack + 2.dp)
-                        .offset { androidx.compose.ui.unit.IntOffset(0, (dev.coda.android.ui.shell.FoldedRowHeight * dockFold.value).roundToPx()) })
+                    Modifier.align(Alignment.BottomCenter).padding(start = safe.start, end = safe.end)
+                        .widthIn(max = dev.coda.android.ui.shell.DockMaxWidth + 16.dp).fillMaxWidth()
+                        .padding(bottom = dockStack + 2.dp)
+                        .offset { androidx.compose.ui.unit.IntOffset(0, if (rail != null) 0 else (dev.coda.android.ui.shell.FoldedRowHeight * dockFold.value).roundToPx()) })
             }
         }
     }) { mini, playerDock ->
     Box(Modifier.fillMaxSize().background(Color(0xFF090B0D))) {
         Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).then(dockState.modifier)) {
+        Box(Modifier.weight(1f).then(if (rail != null) Modifier else dockState.modifier)) {
             // Home's calm backdrop (the playing album's faint cover and one corner light) sits behind every screen that
             // has no backdrop of its own: Home and its lists, Search, Settings with Licences, the playlist page and the Albums, Playlists and
             // Artists tabs. One call site, so moving between them keeps the same layer (no flash, the cover cross-fades). Album and artist
@@ -803,7 +814,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                 val menuAccent = pageAccent.value
                 dev.coda.android.ui.menu.ItemMenuHost(menus, menuActions, fetcher,
                     dev.coda.android.ui.menu.MenuColors(menuAccent.fill, menuAccent.onFill, menuAccent.text), menuSnackbar)
-                dev.coda.android.ui.common.CodaSnackbarHost(menuSnackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = dev.coda.android.ui.shell.LocalDockPadding.current))
+                dev.coda.android.ui.common.CodaSnackbarHost(menuSnackbar, Modifier.align(Alignment.BottomCenter).aboveDock())
             }
             // Kept music removed for space. Showing the snackbar is delivery only (snackbarShown); the record
             // stays on Music storage until OK there.
@@ -836,7 +847,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
             if (preparationFailed) Surface(Modifier.align(Alignment.BottomCenter)) { Text("Couldn't prepare playback", Modifier.padding(16.dp)) }
         }
         }
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = dev.coda.android.ui.shell.LocalDockPadding.current)) { banner() }
+        Box(Modifier.align(Alignment.BottomCenter).aboveDock()) { banner() }
 
     }
 }

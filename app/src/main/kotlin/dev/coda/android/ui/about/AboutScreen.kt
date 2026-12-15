@@ -2,11 +2,8 @@ package dev.coda.android.ui.about
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -40,11 +36,7 @@ fun AboutScreen(back: () -> Unit) {
         return
     }
     dev.coda.android.ui.shell.PageBackHandler(onBack = back)
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).then(dev.coda.android.ui.common.pageSemanticsOf("About Coda")).testTag("about")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("About Coda", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        }
+    dev.coda.android.ui.common.ColumnPage("About Coda", back, "about") {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // The launcher icon: its two 108-unit adaptive layers, cropped to the visible 72 units.
@@ -76,6 +68,5 @@ fun AboutScreen(back: () -> Unit) {
             SettingsRow("Licences", Modifier.testTag("aboutLicences"), icon = Icons.Outlined.Description, subtitle = "Open-source notices",
                 onClick = { notices = true }, chevron = true)
         }
-        Spacer(Modifier.height(dev.coda.android.ui.shell.LocalDockPadding.current + 16.dp))
     }
 }

@@ -20,21 +20,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.coda.android.ui.common.PageSides
 import dev.coda.android.ui.theme.AccentState
 
 /**
  * Spec §2 sort chips (the Albums tab's, shared with Playlists): single-select, the selected one kept visible on entry.
- * [trailing] adds items after the chips (Albums' reshuffle chip). Test tags: [listTag] for the row, [chipTag] + name per chip.
+ * They start and end at the page's [sides] and scroll to the screen's edges. [trailing] adds items after the chips (Albums' reshuffle chip). Test tags: [listTag] for the row, [chipTag] + name per chip.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun <T : Enum<T>> SortChips(choices: List<T>, sort: T, label: (T) -> String, name: (T) -> String, listTag: String, chipTag: String,
-    select: (T) -> Unit, accent: AccentState, trailing: LazyListScope.() -> Unit = {}) {
+    select: (T) -> Unit, accent: AccentState, sides: PageSides, trailing: LazyListScope.() -> Unit = {}) {
     val row = rememberLazyListState()
     LaunchedEffect(Unit) { row.animateScrollToItem((sort.ordinal - 1).coerceAtLeast(0)) }
     // T2: a single choice, read as radio buttons in one group (FilterChip says "checkbox").
     LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectableGroup().testTag(listTag), state = row,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = sides.start, end = sides.end, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         items(choices.size, key = { name(choices[it]) }) { i ->
             val choice = choices[i]

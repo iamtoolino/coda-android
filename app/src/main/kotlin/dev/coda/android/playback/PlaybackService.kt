@@ -113,7 +113,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-        // Media3's default notification with Coda's icon in the status bar (BP-U-60).
+        // Media3's default notification with Coda's icon in the status bar (BP-U-100).
         setMediaNotificationProvider(androidx.media3.session.DefaultMediaNotificationProvider.Builder(this).build()
             .apply { setSmallIcon(dev.coda.android.R.drawable.ic_stat_coda) })
         // Media3 ends the foreground service this long after playback stops being "engaged" (paused or

@@ -35,6 +35,12 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.media3.session.MediaController
+import dev.coda.android.ui.common.LocalRail
+import dev.coda.android.ui.common.WindowShape
+import dev.coda.android.ui.common.navBarBottom
+import dev.coda.android.ui.common.windowShape
+import dev.coda.android.ui.shell.RailGeometry
+import dev.coda.android.ui.shell.railSlide
 import dev.coda.android.artwork.CoverArtFetcher
 import dev.coda.android.ui.common.hiddenWhen
 import dev.coda.android.ui.queue.QueueSheet
@@ -97,9 +103,9 @@ internal class InPlace(val page: AlbumStage.Page) {
 @androidx.annotation.VisibleForTesting
 internal var endpointProbe: ((inPlace: Boolean) -> Unit)? = null
 
-/** What the library's dock needs from the player. */
+/** What the library's dock or rail needs from the player. */
 class PlayerDock internal constructor(
-    /** Slides the whole dock out of the way as the player opens (v0.1.5). */
+    /** Slides the whole dock down, or the rail to the start edge, as the player opens. */
     val modifier: Modifier,
 )
 
@@ -108,9 +114,11 @@ class PlayerDock internal constructor(
  * Expansion progress is only read in draw/graphics lambdas and derived thresholds, never per frame in composition.
  */
 @Composable
-fun PlayerLayer(
+internal fun PlayerLayer(
     controller: MediaController?, revision: Int, fetcher: CoverArtFetcher, accent: AccentState, dockTint: Float = .12f,
-    /** The library's navigation dock, below Now Playing: it slides away as the player opens. */
+    /** The rail the shell shows instead of the dock (BP-U-82), or null: Now Playing then opens from its cover. */
+    rail: RailGeometry? = null,
+    /** The library's navigation dock or rail, below Now Playing: it slides away as the player opens. */
     dockLayer: @Composable (mini: @Composable () -> Unit, dock: PlayerDock) -> Unit = { _, _ -> },
     content: @Composable (mini: @Composable () -> Unit, dock: PlayerDock) -> Unit,
 ) {
@@ -228,17 +236,20 @@ fun PlayerLayer(
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val systemBottom = navBarBottom()
         // The measured dock slides away and the player starts at the measured mini row.
         var classicDockHeight by remember { mutableStateOf(80.dp + systemBottom) }
-        var classicMiniY by remember(maxHeight) { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
+        // Forgotten after a rotation or a switch between dock and rail, until the mini row is measured again.
+        var classicMiniY by remember(maxHeight, rail != null) { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
         // Now Playing opens from and closes onto the measured mini row: a folded dock's tab chip pushes the row inward.
         // Fixed with the row's top once a transition starts (ADR-013); measured while open only after a resize.
         var classicMiniSpan by remember(maxWidth) { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
         val playerHeight = maxHeight
-        val miniTop = classicMiniY ?: (maxHeight - classicDockHeight - MiniRowHeight)
-        val playerScroll = androidx.compose.foundation.rememberScrollState()
-        LaunchedEffect(visible) { if (!visible) playerScroll.scrollTo(0) }
+        // Until it is measured: the mini row is the dock's top row.
+        val miniTop = classicMiniY ?: (maxHeight - classicDockHeight)
+        val shape = windowShape(maxWidth, maxHeight)
+        val playerScrolls = rememberPlayerScrolls()
+        LaunchedEffect(visible) { if (!visible) playerScrolls.details.scrollTo(0) }
         val miniTopPx = with(density) { miniTop.toPx() }
         // The player reads each event before its children (Initial pass) and decides ownership as the touch slop is
         // crossed. A mostly-vertical drag is consumed there, so the sleeve pager never sees it, even when a fast swipe's
@@ -250,6 +261,7 @@ fun PlayerLayer(
         // content follows the finger (MiniSwipe) and release past 56 dp skips: toward the start edge is next, as the sleeve
         // pager pages (right-to-left in LTR, mirrored in RTL). A new swipe may start while the last one settles (see MiniSwipe.begin).
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val railCover = rail?.cover(maxWidth, rtl, density)
         fun settleMini(commit: Boolean, dx: Float) {
             val toNext = swipesToNext(dx, rtl)
             val pin = miniSwipe.pin()
@@ -284,9 +296,9 @@ fun PlayerLayer(
                         if (maxOf(ax, ay) <= slop) continue
                         direction = when {
                             ay > ax * 1.25f -> when {
-                                // The details scroll keeps a drag it can still scroll (large fonts).
-                                expanded && dy > 0 && playerScroll.canScrollBackward -> -1
-                                expanded && dy < 0 && playerScroll.canScrollForward -> -1
+                                // The details (large fonts) and the songs beside the cover (BP-U-92) keep a drag they can
+                                // still scroll; at their end a swipe up opens the queue.
+                                expanded && playerScrolls.take(down.position, dy) -> -1
                                 else -> 1
                             }
                             ax > ay * 1.25f -> if (!expanded && controllerNow != null && skipAllowed(change.position.x)) 2 else -1
@@ -325,18 +337,19 @@ fun PlayerLayer(
                 }
             }
         }
-        val dock = PlayerDock(
-            modifier = Modifier.onSizeChanged { classicDockHeight = with(density) { it.height.toDp() } }
+        val dock = PlayerDock(if (rail != null) Modifier.railSlide(rtl) { progress.value }
+            else Modifier.onSizeChanged { classicDockHeight = with(density) { it.height.toDp() } }
                 .graphicsLayer { translationY = classicDockHeight.toPx() * (progress.value * 2).coerceAtMost(1f) })
         val miniSlot: @Composable () -> Unit = {
             if (hasItem && controller != null) {
                 val miniPlayer = @Composable {
                     dev.coda.android.ui.theme.AccentTheme(accent) {
-                        MiniPlayer(controller, revision, fetcher, accent, onOpen = { expand(true) }, onQueue = { cancelPendingAlbum(); queueOpen = true }, swipe = miniSwipe)
+                        if (rail != null) RailPlayer(controller, revision, fetcher, accent, rail.pause, onOpen = { expand(true) }, onQueue = { cancelPendingAlbum(); queueOpen = true })
+                        else MiniPlayer(controller, revision, fetcher, accent, onOpen = { expand(true) }, onQueue = { cancelPendingAlbum(); queueOpen = true }, swipe = miniSwipe)
                     }
                 }
                 // Keep the gesture owner composed until release, including past 20% expansion.
-                Box(Modifier.onGloballyPositioned {
+                if (rail != null) miniPlayer() else Box(Modifier.onGloballyPositioned {
                     val at = it.positionInRoot()
                     if (progress.value == 0f) classicMiniY = with(density) { at.y.toDp() }
                     if (progress.value == 0f || classicMiniSpan == null) classicMiniSpan = at.x..at.x + it.size.width
@@ -347,11 +360,12 @@ fun PlayerLayer(
             }
         }
         // The player covers the dock too, which slides away beneath it.
-        Box(Modifier.fillMaxSize().hiddenWhen(expanded)) {
+        // TalkBack reads the rail after the page, though it stands at the start.
+        Box(Modifier.fillMaxSize().semantics { if (rail != null) isTraversalGroup = true }.hiddenWhen(expanded)) {
             CompositionLocalProvider(LocalAlbumStage provides stage,
                 LocalPageTextAlpha provides { if (inPlace != null) 1f - (progress.value / .3f).coerceIn(0f, 1f) else 1f }) { content(miniSlot, dock) }
         }
-        Box(Modifier.fillMaxSize().hiddenWhen(expanded)) { dockLayer(miniSlot, dock) }
+        Box(Modifier.fillMaxSize().semantics { if (rail != null) { isTraversalGroup = true; traversalIndex = 1f } }.hiddenWhen(expanded)) { dockLayer(miniSlot, dock) }
         val openPlaylist = dev.coda.android.ui.library.LocalOpenPlaylist.current
         val openAlbum = dev.coda.android.ui.library.LocalOpenAlbum.current
         val openTrackArtist = dev.coda.android.ui.library.LocalOpenTrackArtist.current
@@ -370,17 +384,21 @@ fun PlayerLayer(
                     // The window is the container from the start; the page underneath fades out instead.
                     val amount = if (inPlace != null) 1f else progress.value
                     val span = classicMiniSpan ?: 8.dp.toPx()..size.width - 8.dp.toPx()
-                    val left = span.start * (1 - amount)
-                    val right = span.endInclusive * (1 - amount) + size.width * amount
-                    val start = miniTopPx
-                    val top = start * (1 - amount)
-                    val bottom = (start + MiniRowHeight.toPx()) * (1 - amount) + size.height * amount
-                    val radius = (24 * (1 - amount) + 28 * back.value).dp.toPx()
+                    val from = railCover ?: Rect(span.start, miniTopPx, span.endInclusive, miniTopPx + MiniRowHeight.toPx())
+                    val left = from.left * (1 - amount)
+                    val right = from.right * (1 - amount) + size.width * amount
+                    val top = from.top * (1 - amount)
+                    val bottom = from.bottom * (1 - amount) + size.height * amount
+                    val radius = (if (railCover != null) RailCoverRadius else 24.dp).toPx() * (1 - amount) + 28.dp.toPx() * back.value
                     val path = Path().apply { addRoundRect(RoundRect(left, top, right, bottom, CornerRadius(radius))) }
                     val contentScope = this
                     clipPath(path) {
                         val fade = (progress.value / .3f).coerceIn(0f, 1f)
-                        if (inPlace != null && fade < 1f) {
+                        if (inPlace != null && fade < 1f && shape != WindowShape.PhonePortrait) {
+                            // The album page hides its framed cover while Now Playing's moves over it, so the whole page fades.
+                            drawRect(accent.page, alpha = fade)
+                            drawPageBackdrop(accent, fade, fade)
+                        } else if (inPlace != null && fade < 1f) {
                             // The album's text and rows fade out over p 0–0.3. Not under the sleeve: Now Playing's identical
                             // sleeve crossfades with the page's there (a backdrop between them would dip the picture).
                             val cover = androidx.compose.ui.geometry.lerp(inPlace.sleeve, inPlace.coverEnd.takeIf { it != Rect.Zero } ?: inPlace.sleeve, progress.value)
@@ -398,12 +416,13 @@ fun PlayerLayer(
                         contentScope.drawContent()
                     }
                 }) {
-                dev.coda.android.ui.theme.AccentTheme(accent) { NowPlaying(controller, revision, fetcher, accent, { progress.value }, miniTop, gesture, scroll = playerScroll,
+                // Now Playing covers the rail, so its sides are the system's alone.
+                CompositionLocalProvider(LocalRail provides false) { dev.coda.android.ui.theme.AccentTheme(accent) { NowPlaying(controller, revision, fetcher, accent, { progress.value }, miniTop, gesture,
                     onCollapse = { expand(false) }, onQueue = { cancelPendingAlbum(); queueOpen = true },
-                    bottomPadding = systemBottom, inPlace = inPlace, miniSpan = { classicMiniSpan },
+                    bottomPadding = systemBottom, inPlace = inPlace, miniSpan = { classicMiniSpan }, railCover = railCover, scrolls = playerScrolls,
                     onArtist = { albumId, songId -> collapseThen { openTrackArtist(albumId, songId) } },
                     onArtistId = { id -> collapseThen { openArtist(id) } }, artistsOf = trackArtists,
-                    onAlbum = { albumId -> collapseToAlbum(albumId, openAlbum) }) }
+                    onAlbum = { albumId -> collapseToAlbum(albumId, openAlbum) }) } }
             }
         }
         if (controller != null && queueOpen) Box(Modifier.zIndex(3f)) { CompositionLocalProvider(dev.coda.android.ui.library.LocalOpenPlaylist provides { id ->

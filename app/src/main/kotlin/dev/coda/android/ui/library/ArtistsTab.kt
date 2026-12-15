@@ -6,8 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +49,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,8 +94,8 @@ private val LetterHeight = 26.dp
 
 /**
  * Artists tab (frames A1–A6): enter-always title, filter, Recently played, rows with a Contacts-style
- * sticky gutter letter (letter divider rows above 130 % font) and the fast-scroll thumb. The index features
- * switch on at 30 artists.
+ * sticky gutter letter and the fast-scroll thumb. Wide windows have several columns ([artistColumns]); there, and above 130 %
+ * font, the letters stand in divider rows instead. The index features switch on at 30 artists.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -102,7 +107,8 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
     val sections = index.sections
     val density = LocalDensity.current
     val indexed = all.size >= ArtistIndexThreshold
-    val dividers = indexed && density.fontScale > 1.3f
+    val columns = artistColumns(windowShape(), density.fontScale)
+    val dividers = indexed && (columns > 1 || density.fontScale > 1.3f)
     var query by rememberSaveable { mutableStateOf("") }
     var debounced by remember { mutableStateOf(query) }
     LaunchedEffect(query) { if (query.isNotBlank()) delay(120); debounced = query }
@@ -120,8 +126,9 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
     val showRecent = indexed && faces.isNotEmpty() && !filtering
     val showIndex = indexed && !filtering
     val lead = (if (indexed) 1 else 0) + (if (showRecent) 1 else 0)
+    // One grid at every size, so a rotation keeps the first artist in view.
     // The way back's cross-fade keeps the same artist in view (by its key: the phone's list is shorter).
-    val list = dev.coda.android.ui.offline.rememberAnchoredListState { key ->
+    val list = dev.coda.android.ui.offline.rememberAnchoredGridState { key ->
         when (key) {
             "filter" -> 0.takeIf { indexed }
             "recent" -> (if (indexed) 1 else 0).takeIf { showRecent }
@@ -129,11 +136,22 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
                 ?.let { dev.coda.android.ui.offline.sectionedIndex(it, lead, if (dividers) sections else emptyList()) }
         }
     }
+    // The divider rows go away when the phone is turned back. One at the top has no key left to follow: its first artist takes over.
+    // As a side effect it comes after this composition and before its layout: the layout still lists the divider.
+    val divided = remember { booleanArrayOf(dividers) }
+    SideEffect {
+        if (divided[0] && !dividers && showIndex) {
+            val first = list.firstVisibleItemIndex
+            list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.key
+                ?.let { key -> sections.indices.firstOrNull { letterKey(it) == key } }?.let { list.requestScrollToItem(lead + sections[it].start) }
+        }
+        divided[0] = dividers
+    }
     val header = remember { EnterAlwaysHeader() }
     // At the very top the title always shows (also after a programmatic scroll or jump to the start).
     LaunchedEffect(list, header) { snapshotFlow { list.canScrollBackward }.collect { if (!it) header.show() } }
     val scope = rememberCoroutineScope()
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBar = statusBarTop()
     val statusPx = with(density) { statusBar.toPx() }
     val dock = dev.coda.android.ui.shell.LocalDockPadding.current
     // Lazy index of each section's first item: its first row (gutter) or its divider row.
@@ -144,7 +162,7 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
     val gutterTop = { statusPx + header.bottomPx.coerceAtLeast(0f) + with(density) { 6.dp.toPx() } }
     val gutterLine = { gutterTop() - with(density) { LetterInset.toPx() } }
     val dividerLine = { statusPx + header.bottomPx.coerceAtLeast(0f) - with(density) { 4.dp.toPx() } }
-    val pinned = remember(starts, showIndex) { derivedStateOf {
+    val pinned = remember(starts, showIndex, statusPx) { derivedStateOf {
         if (!showIndex) -1 else pinnedSection(starts, list.visibleItems(), if (dividers) dividerLine() else gutterLine())
     } }
     val scrollTarget = remember(list) { list.scrollTarget() }
@@ -160,19 +178,25 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
             maxOf(statusPx + 16.dp.toPx(), filter + 16.dp.toPx(), statusPx + header.bottomPx + 16.dp.toPx())
         }
         val headerHeight = with(density) { header.heightPx.toDp() }
-        LazyColumn(Modifier.fillMaxSize().nestedScroll(header.connection).testTag("artists")
+        // Columns span the page like the Albums grid; one column is a list in the centred column.
+        val content = pageContentSides()
+        val sides = if (columns > 1) PageSides(content.start - 16.dp, content.end - 16.dp) else pageColumnSides(maxWidth)
+        val text = sides + 16.dp
+        val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+        LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize().nestedScroll(header.connection).testTag("artists")
             .semantics {
                 // Rows only: dividers are items in the large-font mode, and a filter shows just its matches.
-                collectionInfo = CollectionInfo(rowCount = if (filtering) matches?.size ?: 0 else all.size + if (dividers) sections.size else 0, columnCount = 1)
+                val artists = if (filtering) matches?.size ?: 0 else all.size
+                collectionInfo = CollectionInfo(rowCount = (artists + columns - 1) / columns + if (dividers && !filtering) sections.size else 0, columnCount = columns)
                 if (letters && showIndex) customActions = listOf(CustomAccessibilityAction("Jump to letter") { lettersOpen = true; true })
             }, state = list,
-            contentPadding = PaddingValues(top = statusBar + headerHeight, bottom = dock + 16.dp)) {
-            if (indexed) item(key = "filter", contentType = "filter") {
+            contentPadding = PaddingValues(start = sides.start, end = sides.end, top = statusBar + headerHeight, bottom = dock + 16.dp)) {
+            if (indexed) item(key = "filter", span = full, contentType = "filter") {
                 ArtistFilterField(query, { query = it }, accent, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
             }
-            if (showRecent) item(key = "recent", contentType = "recent") { RecentlyPlayed(faces, fetcher, accent, open) }
+            if (showRecent) item(key = "recent", span = full, contentType = "recent") { RecentlyPlayed(faces, fetcher, accent, open) }
             if (state.loading && all.isEmpty()) {
-                item(key = "progress") { DelayedProgress(true) }
+                item(key = "progress", span = full) { DelayedProgress(true) }
                 items(8, key = { "skeleton-$it" }) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Skeleton(Modifier.size(48.dp).clip(CircleShape), 24)
@@ -180,17 +204,17 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
                     }
                 }
             }
-            if (state.failed && all.isEmpty()) item(key = "failed") {
+            if (state.failed && all.isEmpty()) item(key = "failed", span = full) {
                 dev.coda.android.ui.offline.CantLoadBlock("Couldn't load artists", "Check your connection and try again.", retry)
             }
-            if (!state.loading && !state.failed && all.isEmpty()) item(key = "empty") {
+            if (!state.loading && !state.failed && all.isEmpty()) item(key = "empty", span = full) {
                 if (dev.coda.android.ui.offline.LocalOnPhone.current != null)
                     StateBlock(Icons.Default.Person, "No music on this phone yet", "Artists of the music you play or prefer offline show here.")
                 else StateBlock(Icons.Default.Person, "No artists in your library", "Navidrome hasn't indexed any artists yet.")
             }
             val found = matches
             if (filtering && found != null) {
-                if (found.isEmpty()) item(key = "noMatch") {
+                if (found.isEmpty()) item(key = "noMatch", span = full) {
                     StateBlock(Icons.Default.Search, "No artists match “${debounced.trim()}”", compact = true)
                 }
                 items(found, key = { it.artist.id }, contentType = { "artist" }) { match ->
@@ -198,7 +222,7 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
                         indexed = false, open = open)
                 }
             } else if (dividers) sections.forEachIndexed { s, section ->
-                item(key = "letter-${section.label}-$s", contentType = "letter") {
+                item(key = letterKey(s), span = full, contentType = "letter") {
                     SectionHeader(section.label, section.count, accent, Modifier.padding(horizontal = 16.dp).then(jumpFocus.target(starts[s])))
                 }
                 items(all.subList(section.start, section.start + section.count), key = { it.id }, contentType = { "artist" }) { artist ->
@@ -214,7 +238,7 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
         // Gutter mode: the sticky letter (spec §0.3 Artists), pushed up by the next group's letter.
         if (showIndex && !dividers) {
             val group = pinned.value
-            if (group >= 0) Box(Modifier.offset { IntOffset(4.dp.roundToPx(), gutterTop().roundToInt()) }
+            if (group >= 0) Box(Modifier.offset { IntOffset((sides.start + 4.dp).roundToPx(), gutterTop().roundToInt()) }
                 .graphicsLayer {
                     translationY = pinnedPush(starts, list.visibleItems(), group, gutterLine(), LetterHeight.toPx())
                 }.size(40.dp, LetterHeight).testTag("stickyLetter").semantics { contentDescription = sections[group].label; hideFromAccessibility() },
@@ -225,7 +249,7 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
         if (showIndex && dividers) {
             val s = pinned.value
             if (s >= 0) PinnedHeaderBand(backdrop, list, header.connection, dividerLine, { pinnedPush(starts, list.visibleItems(), s, dividerLine(), it) },
-                Modifier.padding(horizontal = 16.dp)) {
+                Modifier.padding(start = text.start, end = text.end)) {
                 SectionHeader(sections[s].label, sections[s].count, accent)
             }
         }
@@ -237,11 +261,11 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
             .onSizeChanged { header.heightPx = it.height.toFloat() }.pageHeader()) {
             val count = NumberFormat.getIntegerInstance().format(all.size)
             val titleCount = if (all.isEmpty()) null else if (filtering) matches?.let { "${it.size} of $count" } ?: count else count
-            if (letters) Row(Modifier.padding(start = 16.dp, end = 16.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (letters) Row(Modifier.padding(start = text.start, end = text.end).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 LibraryTitle("Artists", titleCount, Modifier.weight(1f))
                 AzChipSlot(showIndex, lettersOpen, { lettersOpen = true })
             } else LibraryTitle("Artists", titleCount,
-                Modifier.padding(start = 16.dp, end = 16.dp).heightIn(min = 56.dp).wrapContentHeight(Alignment.CenterVertically))
+                Modifier.padding(start = text.start, end = text.end).heightIn(min = 56.dp).wrapContentHeight(Alignment.CenterVertically))
         }
         if (showIndex) FastScroller(sections, scrollTarget, { pinned.value }, header, thumbTop, maxHeight - dock - 10.dp, accent)
         if (letters && showIndex && lettersOpen) LetterSheet(sections, pinned.value, all.size, R.plurals.artists, accent,
@@ -249,6 +273,22 @@ fun ArtistsScreen(state: LibraryState, fetcher: CoverArtFetcher, retry: () -> Un
             dismiss = { lettersOpen = false; scope.launch { jumpFocus.focusChosen() } })
     }
 }
+
+/**
+ * Artists per row: one in phone portrait, two in phone landscape and tablet portrait, three in tablet landscape, and one
+ * fewer from 150 % font size (BP-U-91).
+ */
+internal fun artistColumns(shape: WindowShape, fontScale: Float): Int {
+    val columns = when (shape) {
+        WindowShape.PhonePortrait -> 1
+        WindowShape.PhoneLandscape, WindowShape.TabletPortrait -> 2
+        WindowShape.TabletLandscape -> 3
+    }
+    return if (fontScale >= 1.5f) (columns - 1).coerceAtLeast(1) else columns
+}
+
+/** The key of section [s]'s divider row. */
+private fun letterKey(s: Int) = "letter-$s"
 
 @Composable
 private fun ArtistFilterField(query: String, change: (String) -> Unit, accent: AccentState, modifier: Modifier) {

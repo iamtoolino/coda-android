@@ -10,7 +10,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Storage
@@ -148,11 +147,7 @@ fun MusicStorageScreen(back: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).then(dev.coda.android.ui.common.pageSemanticsOf("Music storage")).testTag("musicStorage")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Music storage", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        }
+    dev.coda.android.ui.common.ColumnPage("Music storage", back, "musicStorage") {
         // What Music storage is, in the dim small style under the title, above the status card.
         Text("Coda uses free space on your phone to build an offline library from the music you play. It gives the space back when your phone needs it.",
             Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), style = SmallText, color = SettingsTextDim)
@@ -189,7 +184,6 @@ fun MusicStorageScreen(back: () -> Unit) {
         }
         Text("While your server can't be reached, music only leaves when Coda needs the space. Albums and playlists set to Prefer offline go last.", Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
             style = SmallText, color = SettingsTextDim)
-        Spacer(Modifier.height(dev.coda.android.ui.shell.LocalDockPadding.current + 24.dp))
     }
 
     pending?.let { shown ->

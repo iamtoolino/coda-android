@@ -39,8 +39,8 @@ fun collapsedBarAlpha(visible: Boolean, label: String): Float {
  * the layer behind shows through. Drawn by the page, so leaving the page restores the status bar. Swallows taps.
  */
 @Composable
-fun CollapsedBarSurface(accent: AccentState, alpha: Float, tag: String, modifier: Modifier = Modifier) {
-    if (alpha > 0f) Box(modifier.fillMaxWidth().height(collapsedBarHeight())
+fun CollapsedBarSurface(accent: AccentState, alpha: Float, tag: String, modifier: Modifier = Modifier, height: Dp = collapsedBarHeight()) {
+    if (alpha > 0f) Box(modifier.fillMaxWidth().height(height)
         .graphicsLayer { this.alpha = alpha }.background(accent.page)
         .pointerInput(Unit) { detectTapGestures { } }.testTag(tag))
 }

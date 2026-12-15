@@ -1,11 +1,8 @@
 package dev.coda.android.ui.settings
 
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Dns
@@ -13,11 +10,9 @@ import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
@@ -57,11 +52,7 @@ fun SettingsScreen(replayGain: Boolean, setReplayGain: (Boolean) -> Unit, signOu
     }
     var confirm by remember { mutableStateOf(false) }
     if (confirm) dev.coda.android.ui.common.SignOutDialog(onDismiss = { confirm = false }, onSignOut = { confirm = false; signOut() })
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).then(dev.coda.android.ui.common.pageSemanticsOf("Settings")).testTag("settings")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Settings", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        }
+    dev.coda.android.ui.common.ColumnPage("Settings", back, "settings") {
         SettingsGroupLabel("Playback", top = 4)
         SettingsCard {
             SwitchRow("ReplayGain", "Even out loudness, keep album dynamics", Icons.Outlined.Equalizer, "replayGainSwitch", replayGain, setReplayGain)
@@ -107,7 +98,6 @@ fun SettingsScreen(replayGain: Boolean, setReplayGain: (Boolean) -> Unit, signOu
                 dev.coda.android.diag.BatteryLogSettings()
             }
         }
-        Spacer(Modifier.height(dev.coda.android.ui.shell.LocalDockPadding.current + 16.dp))
     }
 }
 

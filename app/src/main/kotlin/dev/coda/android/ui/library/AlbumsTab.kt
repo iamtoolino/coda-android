@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.coda.android.artwork.CoverArtFetcher
@@ -46,9 +47,10 @@ import dev.coda.core.library.AlbumSectionThreshold
 import dev.coda.core.subsonic.Album
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** Two-finger pinch (spec §2 Grid): zoom below 0.85 → 3 per row, above 1.15 → 2 per row. One finger passes through. */
+/** Two-finger pinch (spec §2 Grid): zoom below 0.85 → small covers, above 1.15 → large ones. One finger passes through. */
 private fun Modifier.pinchDensity(dense: Boolean, set: (Boolean) -> Unit) = pointerInput(dense) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
@@ -89,14 +91,14 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
     // At the very top the title always shows (also after a programmatic scroll or jump to the start).
     LaunchedEffect(grid, header) { snapshotFlow { grid.canScrollBackward }.collect { if (!it) header.show() } }
     val scope = rememberCoroutineScope()
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBar = statusBarTop()
     val statusPx = with(density) { statusBar.toPx() }
     val dock = dev.coda.android.ui.shell.LocalDockPadding.current
     val fromPhone = dev.coda.android.ui.offline.LocalOnPhone.current != null
     val scroller = sections.isNotEmpty() && sort != AlbumSort.RANDOM && albums.size >= AlbumSectionThreshold
     val headers = remember(sections) { IntArray(sections.size) { sections[it].start + it } }
     val line = { statusPx + header.bottomPx.coerceAtLeast(0f) - with(density) { 4.dp.toPx() } }
-    val pinned = remember(headers) { derivedStateOf { pinnedSection(headers, grid.visibleItems(), line()) } }
+    val pinned = remember(headers, statusPx) { derivedStateOf { pinnedSection(headers, grid.visibleItems(), line()) } }
     // Chip change: the grid crossfades in 150 ms from the top.
     val fade = remember { Animatable(1f) }
     var shownSort by remember { mutableStateOf(sort) }
@@ -120,8 +122,10 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
     var lettersOpen by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     val jumpFocus = remember(view) { JumpFocus(view) }
-    val columns = if (dense) 3 else 2
     BoxWithConstraints(Modifier.fillMaxSize().pageSemantics("Albums").testTag("albumsTab")) {
+        // The grid spans the page, at any width.
+        val sides = pageContentSides()
+        val columns = albumGridColumns(maxWidth - sides.start - sides.end, dense)
         val headerHeight = with(density) { header.heightPx.toDp() }
         LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize().nestedScroll(header.connection).pinchDensity(dense, setDense)
             .graphicsLayer { alpha = fade.value }.testTag("albumsGrid")
@@ -129,7 +133,7 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
                 collectionInfo = CollectionInfo(rowCount = (albums.size + columns - 1) / columns, columnCount = columns)
                 if (letters) customActions = listOf(CustomAccessibilityAction("Jump to letter") { lettersOpen = true; true })
             },
-            state = grid, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = statusBar + headerHeight,
+            state = grid, contentPadding = PaddingValues(start = sides.start, end = sides.end, top = statusBar + headerHeight,
                 bottom = dock + 16.dp),
             horizontalArrangement = Arrangement.spacedBy(if (dense) 8.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(if (dense) 14.dp else 18.dp)) {
@@ -177,7 +181,7 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
         // Spec §0.3: one pinned header under the title bar, pushed up by the next one; On its own backdrop band.
         val s = pinned.value
         if (s >= 0 && sections.isNotEmpty()) PinnedHeaderBand(backdrop, grid, header.connection, line, { pinnedPush(headers, grid.visibleItems(), s, line(), it) },
-            Modifier.padding(horizontal = 16.dp)) {
+            Modifier.padding(start = sides.start, end = sides.end)) {
             val section = sections[s]
             SectionHeader(section.label, section.count, accent, stars = section.stars, countText = NumberFormat.getIntegerInstance().format(section.count))
         }
@@ -186,12 +190,12 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
         })
         Column(Modifier.offset { IntOffset(0, header.drawOffset(statusPx).roundToInt()) }.statusBarsPadding().fillMaxWidth()
             .onSizeChanged { header.heightPx = it.height.toFloat() }.pageHeader()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = sides.start, end = sides.end - 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 LibraryTitle("Albums", if (albums.isEmpty()) null else NumberFormat.getIntegerInstance().format(albums.size), Modifier.weight(1f))
                 if (letters) { AzChip(lettersOpen, { lettersOpen = true }); Spacer(Modifier.width(4.dp)) }
                 DensityToggle(dense, setDense, accent)
             }
-            AlbumSortChips(sort, selectSort, reshuffle, accent)
+            AlbumSortChips(sort, selectSort, reshuffle, accent, sides)
         }
         if (scroller) FastScroller(sections, scrollTarget, { pinned.value }, header,
             { statusPx + 16.dp.toPx() + header.bottomPx.coerceAtLeast(0f) }, maxHeight - dock - 10.dp, accent)
@@ -202,12 +206,21 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
 }
 
 /**
- * Spec §2 density toggle: a connected 2 × 44 × 32 dp group; the selected segment wears accentContainer. * each segment's touch box is 48 × 48 (4 dp beyond the pill's outer side, 8 dp above and below, invisible); the pill is drawn
+ * The columns of the Albums grid in [content], the page's width between its margins: as many as it takes for covers of at
+ * most 200 dp, at least 2; [dense] at most 128 dp, at least 3 (BP-U-91).
+ */
+internal fun albumGridColumns(content: Dp, dense: Boolean): Int {
+    val (most, gap, least) = if (dense) Triple(128f, 8f, 3) else Triple(200f, 12f, 2)
+    return maxOf(least, ceil((content.value + gap) / (most + gap)).toInt())
+}
+
+/**
+ * Spec §2 density toggle: a connected 2 × 44 × 32 dp group; the selected segment wears accentContainer. Each segment's touch box is 48 × 48 (4 dp beyond the pill's outer side, 8 dp above and below, invisible); the pill is drawn
  * as before and the ripple stays inside the visible half.
  */
 @Composable
 private fun DensityToggle(dense: Boolean, set: (Boolean) -> Unit, accent: AccentState) {
-    val segments = listOf(Triple(true, Icons.Default.GridOn, "3 per row"), Triple(false, Icons.Default.GridView, "2 per row"))
+    val segments = listOf(Triple(true, Icons.Default.GridOn, "Small covers"), Triple(false, Icons.Default.GridView, "Large covers"))
     val sources = remember { List(2) { androidx.compose.foundation.interaction.MutableInteractionSource() } }
     Box(Modifier.size(96.dp, 48.dp)) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, LibOutline, RoundedCornerShape(16.dp))) {
@@ -230,8 +243,8 @@ private fun DensityToggle(dense: Boolean, set: (Boolean) -> Unit, accent: Accent
 
 /** Albums: the shared sort chips plus, for Random, the reshuffle chip. */
 @Composable
-private fun AlbumSortChips(sort: AlbumSort, select: (AlbumSort) -> Unit, reshuffle: () -> Unit, accent: AccentState) {
-    SortChips(AlbumSort.entries, sort, { it.label }, { it.name }, "albumSortChips", "albumSort-", select, accent) {
+private fun AlbumSortChips(sort: AlbumSort, select: (AlbumSort) -> Unit, reshuffle: () -> Unit, accent: AccentState, sides: PageSides) {
+    SortChips(AlbumSort.entries, sort, { it.label }, { it.name }, "albumSortChips", "albumSort-", select, accent, sides) {
         if (sort == AlbumSort.RANDOM) item(key = "reshuffle") {
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(accent.container)
                 .clickable(onClickLabel = "Reshuffle", role = Role.Button) { reshuffle() }.testTag("albumReshuffle")
@@ -242,7 +255,7 @@ private fun AlbumSortChips(sort: AlbumSort, select: (AlbumSort) -> Unit, reshuff
     }
 }
 
-/** Spec §2 tiles: 3 per row 13 / 17 title and 12 artist, 2 per row 14 / 18 and 12.5; both one line so rows align. */
+/** Spec §2 tiles: small covers have a 13 / 17 title and 12 artist, large ones 14 / 18 and 12.5; both one line so rows align. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumGridTile(album: Album, fetcher: CoverArtFetcher, dense: Boolean, resume: dev.coda.core.sync.ResumeProgress?, open: (Album) -> Unit, modifier: Modifier) {

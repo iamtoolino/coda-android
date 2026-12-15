@@ -71,6 +71,7 @@ import dev.coda.android.CodaApp
 import dev.coda.android.R
 import dev.coda.android.session.*
 import dev.coda.android.ui.theme.Base
+import dev.coda.android.ui.theme.BackdropGeometry
 import dev.coda.android.ui.theme.CornerGlow
 import dev.coda.android.ui.theme.LoginAccent
 import dev.coda.core.subsonic.ServerProbe
@@ -266,7 +267,7 @@ fun LoginScreen(repository: SessionRepository) {
         } }) {
         val screenHeight = maxHeight
         val windowH = with(density) { screenHeight.toPx() }
-        CornerGlow(LoginAccent.accent.copy(alpha = .30f))
+        CornerGlow(LoginAccent.accent.copy(alpha = .30f), BackdropGeometry(maxWidth, maxHeight))
 
         // Read through state so long-running effects and layers never see a stale focus or window size.
         geo.windowH = windowH; geo.topInset = topInset; geo.focused = focusedField
@@ -397,12 +398,12 @@ fun LoginScreen(repository: SessionRepository) {
             }
         }
 
-        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
             // A rest column taller than the screen (a grown form: the notice, an error line, large fonts) is moved
             // up by what is missing, so Sign in stays put; the brand gives way (brandAt). Never further than keeps
             // Server 16 dp below the status bar; beyond that the page scrolls as before.
             val topRoomPx = topInset + with(density) { 16.dp.toPx() }
-            Column(Modifier.fillMaxWidth().heightIn(min = screenHeight).layout { measurable, constraints ->
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(min = screenHeight).layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 val missing = (placeable.height - constraints.minHeight).coerceAtLeast(0)
                 val shift = missing.coerceAtMost((geo.formTopIn - topRoomPx).toInt().coerceAtLeast(0))

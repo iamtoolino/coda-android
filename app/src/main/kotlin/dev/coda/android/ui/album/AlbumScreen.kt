@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import dev.coda.android.artwork.*
+import dev.coda.android.ui.shell.aboveDock
 import dev.coda.android.ui.theme.AccentState
 import dev.coda.android.ui.theme.SleeveFade
 import dev.coda.android.ui.theme.pageBackdrop
@@ -92,7 +94,6 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
     LaunchedEffect(ratingFailed, ratingState) {
         if (ratingFailed) { snackbar.currentSnackbarData?.dismiss(); snackbar.showNotice("Couldn't save rating. Try again.") }
     }
-    var pageTop by remember { mutableFloatStateOf(0f) }
     var playTop by remember(detail.id) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     var titleTop by remember(detail.id) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     // Document-space bottoms of the hero controls the opaque bar can cover (for TalkBack, see below).
@@ -100,12 +101,15 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
     var titleBottom by remember(detail.id) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     var infoBottom by remember(detail.id) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     var infoTop by remember(detail.id) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
-    val barHeight = dev.coda.android.ui.common.collapsedBarHeight()
+    // Framed beside or above the songs in every window wider than phone portrait (BP-U-81); its bar ends where the cover starts.
+    val wide = wideDetail()
+    val type = DetailType.of(wide?.shape)
+    val barHeight = wide?.top ?: dev.coda.android.ui.common.collapsedBarHeight()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val barBottom = with(density) { barHeight.toPx() }
     // Store document coordinates while the hero is composed; they survive lazy-item disposal.
-    fun documentTop(coordinates: androidx.compose.ui.layout.LayoutCoordinates): Float =
-        coordinates.positionInRoot().y - pageTop + list.firstVisibleItemScrollOffset
+    val space = remember { ItemSpace() }
+    space.top = with(density) { (wide?.top ?: 0.dp).toPx() }
     val surfaceVisible by remember(barBottom) { derivedStateOf {
         list.firstVisibleItemIndex > 0 || (list.firstVisibleItemScrollOffset > 0 &&
             list.firstVisibleItemScrollOffset >= minOf(playTop, titleTop) - barBottom)
@@ -121,7 +125,7 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
     val titleCovered by remember(barBottom) { derivedStateOf { covered(titleBottom) } }
     val infoCovered by remember(barBottom) { derivedStateOf { covered(infoBottom) } }
     // Rows of the block go under the bar one by one: the artist link first, then the meta line and stars.
-    val (artistRowBottom, metaRowBottom) = with(density) { albumRowBottomsPx() }
+    val (artistRowBottom, metaRowBottom) = with(density) { albumRowBottomsPx(type) }
     val rowCover by remember(barBottom, artistRowBottom, metaRowBottom) { derivedStateOf {
         AlbumRowCover(covered(infoTop + artistRowBottom), covered(infoTop + metaRowBottom))
     } }
@@ -131,103 +135,48 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
         tween(if (reducedMotion) 0 else 150, easing = LinearEasing), label = "Album header title")
     val playAlpha by animateFloatAsState(if (playVisible) 1f else 0f,
         tween(if (reducedMotion) 0 else 150, easing = LinearEasing), label = "Album header play")
-    // One backdrop: the Now Playing page dye and glow, fixed behind the scrolling list.
-    BoxWithConstraints(Modifier.fillMaxSize().pageBackdrop(accent).onGloballyPositioned { pageTop = it.positionInRoot().y }
-        .then(dev.coda.android.ui.common.pageSemanticsOf(detail.name))) {
-        val pageHeight = maxHeight
-        LazyColumn(Modifier.fillMaxSize().testTag("albumScreen"), state = list, contentPadding = PaddingValues(bottom = dev.coda.android.ui.shell.LocalDockPadding.current + 16.dp)) {
-            item(key = "header") {
-                // TalkBack order: title, artist link, meta, rating (the block, a traversal group), then Play.
-                BoxWithConstraints(Modifier.fillMaxWidth().semantics { isTraversalGroup = true }) {
-                    val width = maxWidth
-                    val sleeveBottom = width
-                    Box(Modifier.fillMaxWidth().aspectRatio(1f).onGloballyPositioned { stagePage.sleeve = rootRect(it) }) {
-                        // Like the artist banner, no logo while the cover id is still unknown; the tile, then the cover's fade.
-                        if (albumCoverPending(detail.coverArt, state)) Box(Modifier.fillMaxSize().testTag("albumHeaderFullBleed")) { CoverPlaceholder(missing = false) }
-                        else CoverImage(fetcher, detail.artworkId, Modifier.fillMaxSize().testTag("albumHeaderFullBleed"), 1440)
-                        Box(Modifier.fillMaxWidth().height(104.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .55f), Color.Transparent))))
-                        // Fade into the backdrop colour at the sleeve's current edge, like Now Playing.
-                        SleeveFade(accent, edge = {
-                            if (list.firstVisibleItemIndex == 0) width.toPx() - list.firstVisibleItemScrollOffset else 0f
-                        }, height = { pageHeight.toPx() }, fade = AlbumSleeveFade)
-                    }
-                    // The title block is centred on the Play button's centre (the sleeve's bottom edge), left of it;
-                    // the track list starts right below. The block has a fixed height (see AlbumInfo).
-                    Column(Modifier.padding(top = sleeveBottom - albumTextHeight() / 2)) {
-                        AlbumInfo(detail, songs, accent, artistTarget, artist, Modifier.onGloballyPositioned { titleTop = documentTop(it); titleBottom = titleTop + it.size.height }
-                                .then(if (titleCovered) HideFromTalkBack else Modifier),
-                            Modifier.onGloballyPositioned { infoTop = documentTop(it); infoBottom = infoTop + it.size.height }
-                                .hiddenWhen(infoCovered), rowCover)
-                        // No download chip on the page; the ⋮ menu holds the state and the actions.
-                        // Never from the phone's copy, only from a live answer.
-                        dev.coda.android.ui.common.KeepOfflineSync("album/${detail.id}", songs, dev.coda.android.ui.offline.keepSyncFresh(state.loading, state.failed, onPhone), title = detail.name)
-                    }
-                    FilledIconButton(onClick = { if (ownsPlayback) toggle() else play(0) },
-                        enabled = actionsEnabled, shape = RoundedCornerShape(if (ownsPlayback && playing) 22.dp else 32.dp),
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent.fill, contentColor = accent.onFill),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = sleeveBottom - PlayOverlap, end = 16.dp)
-                            // Hidden while Now Playing's play button stands in for it (in place).
-                            .graphicsLayer { alpha = if (stage?.covers(stagePage) == true) 0f else 1f }
-                            .shadow(12.dp, RoundedCornerShape(if (ownsPlayback && playing) 22.dp else 32.dp)).size(64.dp)
-                            .onGloballyPositioned { playTop = documentTop(it); playBottom = playTop + it.size.height; stagePage.play = rootRect(it) }
-                            .testTag("playAlbum").semantics { playFillArgb = accent.fill.toArgb(); traversalIndex = 2f }.then(if (playCovered) HideFromTalkBack else Modifier)) {
-                        Icon(if (ownsPlayback && playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            if (ownsPlayback && playing) "Pause album" else "Play album", Modifier.size(30.dp))
-                    }
-                }
-            }
-            if (resumeIndex >= 0) item(key = "resume") {
-                ResumeRow(resumeIndex, songs, accent, ready) { resumePlay(resumeIndex) }
-            }
-            if (state.failed && state.page == null) item {
-                dev.coda.android.ui.offline.CantLoadBlock("Couldn't load songs", "Check your connection and try again.", retry)
-            }
-            if (state.loading && state.page == null) items(6) {
-                SkeletonText(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp))
-            }
-            if (!state.loading && !state.failed && songs.isEmpty()) item {
-                StateBlock(Icons.Default.MusicOff, "No songs", null)
-            }
-            items(rows, key = ::albumRowKey,
-                contentType = { it::class }) { row ->
-                if (row is AlbumRow.Disc) { DiscHeader(row, accent); return@items }
-                val index = (row as AlbumRow.Track).index
-                val song = row.song
-                val current = currentId == "song/${song.id}"
-                // Offline, a track not on the phone is dimmed only; a tap says why instead of playing.
-                val missing = onPhone != null && !onPhone.has(song.id)
-                Row(Modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .background(if (current) Color.White.copy(alpha = .07f) else Color.Transparent)
-                    .combinedClickable(enabled = ready || missing, onClickLabel = "Play", onClick = { if (missing) notice(dev.coda.android.ui.offline.NOT_ON_PHONE) else play(index) },
-                        onLongClick = { menus?.track(song, dev.coda.android.ui.menu.TrackMenuContext(onAlbumPage = true)) },
-                        onLongClickLabel = "Song actions").heightIn(min = 48.dp).padding(vertical = 8.dp, horizontal = 12.dp)
-                    .then(if (missing) Modifier.alpha(dev.coda.android.ui.offline.MISSING_ALPHA).semantics { stateDescription = dev.coda.android.ui.offline.NOT_ON_PHONE } else Modifier)
-                    .testTag("track-${song.id}"), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(28.dp), contentAlignment = Alignment.CenterEnd) {
-                        if (current) Icon(Icons.AutoMirrored.Filled.VolumeUp, "Playing", Modifier.size(16.dp), tint = accent.text)
-                        else Text("${song.track ?: index + 1}", color = Text3, fontSize = 13.sp)
-                    }
-                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                        Text(song.title, fontSize = 15.sp, lineHeight = 19.sp, color = if (current) accent.text else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (song.artistName != detail.artistName) Text(song.artistName, fontSize = 12.5.sp, lineHeight = 16.sp, color = Text2,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    // One stop per row; the row's long-press action ("Song actions") opens the same sheet.
-                    IconButton(onClick = { menus?.track(song, dev.coda.android.ui.menu.TrackMenuContext(onAlbumPage = true)) },
-                        Modifier.testTag("track-menu-${song.id}").decorative()) { Icon(Icons.Default.MoreVert, "Actions for ${song.title}") }
-                    TrackDuration(song.duration?.let { "${it/60}:${(it%60).toString().padStart(2, '0')}" }.orEmpty(), Text3, seconds = song.duration?.toLong())
-                }
-            }
+    // The cover: phone portrait's full-width sleeve or the framed one. Both publish their place for Now Playing.
+    @Composable fun Cover(modifier: Modifier) {
+        // Like the artist banner, no logo while the cover id is still unknown; the tile, then the cover's fade.
+        if (albumCoverPending(detail.coverArt, state)) Box(modifier.testTag("albumHeaderFullBleed")) { CoverPlaceholder(missing = false) }
+        else CoverImage(fetcher, detail.artworkId, modifier.testTag("albumHeaderFullBleed"), 1440)
+    }
+    val framedCover: @Composable (Modifier) -> Unit = { modifier ->
+        // Hidden while Now Playing's framed cover moves from or onto it: the two stand at different rects, so no crossfade.
+        Cover(modifier.graphicsLayer { alpha = if (stage?.covers(stagePage) == true) 0f else 1f }.framedArt()
+            .onGloballyPositioned { stagePage.sleeve = rootRect(it) })
+    }
+    /** Title, artist, details and stars; the text stops [end] before the block's end. */
+    @Composable fun TitleBlock(end: Dp, modifier: Modifier = Modifier) {
+        Column(modifier) {
+            AlbumInfo(detail, songs, accent, artistTarget, artist, Modifier.onPlaced { space.part("title", it) { top, bottom -> titleTop = top; titleBottom = bottom } }
+                    .then(if (titleCovered) HideFromTalkBack else Modifier),
+                Modifier.onPlaced { space.part("info", it) { top, bottom -> infoTop = top; infoBottom = bottom } }
+                    .hiddenWhen(infoCovered), rowCover, type, end)
+            // No download chip on the page; the ⋮ menu holds the state and the actions.
+            // Never from the phone's copy, only from a live answer.
+            dev.coda.android.ui.common.KeepOfflineSync("album/${detail.id}", songs, dev.coda.android.ui.offline.keepSyncFresh(state.loading, state.failed, onPhone), title = detail.name)
         }
-        // A fixed copy takes over from the scrolling sleeve scrim from the first pixel.
-        Box(Modifier.fillMaxWidth().height(104.dp).graphicsLayer {
-            alpha = if (list.firstVisibleItemIndex > 0) 1f else
-                (list.firstVisibleItemScrollOffset / with(density) { 104.dp.toPx() }).coerceIn(0f, 1f)
-        }.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .55f), Color.Transparent))))
-        dev.coda.android.ui.common.CollapsedBarSurface(accent, surfaceAlpha, "albumPinnedSurface")
+    }
+    @Composable fun PlayButton(modifier: Modifier) {
+        FilledIconButton(onClick = { if (ownsPlayback) toggle() else play(0) },
+            enabled = actionsEnabled, shape = RoundedCornerShape(if (ownsPlayback && playing) 22.dp else 32.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent.fill, contentColor = accent.onFill),
+            modifier = modifier
+                // Hidden while Now Playing's play button stands in for it (in place).
+                .graphicsLayer { alpha = if (stage?.covers(stagePage) == true) 0f else 1f }
+                .shadow(12.dp, RoundedCornerShape(if (ownsPlayback && playing) 22.dp else 32.dp)).size(64.dp)
+                .onPlaced { space.part("play", it) { top, bottom -> playTop = top; playBottom = bottom } }
+                .onGloballyPositioned { stagePage.play = rootRect(it) }
+                .testTag("playAlbum").semantics { playFillArgb = accent.fill.toArgb(); traversalIndex = 2f }.then(if (playCovered) HideFromTalkBack else Modifier)) {
+            Icon(if (ownsPlayback && playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                if (ownsPlayback && playing) "Pause album" else "Play album", Modifier.size(30.dp))
+        }
+    }
+    /** The pinned bar's title and Play, over its surface. */
+    @Composable fun PinnedRow(modifier: Modifier) {
         if (titleAlpha > 0f || playAlpha > 0f) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(start = 56.dp, end = 56.dp).then(dev.coda.android.ui.common.PageHeader),
+            Row(modifier.then(dev.coda.android.ui.common.PageHeader),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (titleAlpha > 0f) Text(detail.name, Modifier.weight(1f).padding(end = 8.dp).graphicsLayer { alpha = titleAlpha }
                     .then(if (titleVisible) Modifier else Modifier.clearAndSetSemantics { }).testTag("pinnedAlbumTitle"),
@@ -248,15 +197,116 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
                 }
             }
         }
+    }
+    // Everything after the header, the same rows in every layout.
+    val songRows: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        if (resumeIndex >= 0) item(key = "resume") {
+            ResumeRow(resumeIndex, songs, accent, ready) { resumePlay(resumeIndex) }
+        }
+        if (state.failed && state.page == null) item {
+            dev.coda.android.ui.offline.CantLoadBlock("Couldn't load songs", "Check your connection and try again.", retry)
+        }
+        if (state.loading && state.page == null) items(6) {
+            SkeletonText(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp))
+        }
+        if (!state.loading && !state.failed && songs.isEmpty()) item {
+            StateBlock(Icons.Default.MusicOff, "No songs", null)
+        }
+        items(rows, key = ::albumRowKey,
+            contentType = { it::class }) { row ->
+            if (row is AlbumRow.Disc) { DiscHeader(row, accent); return@items }
+            val index = (row as AlbumRow.Track).index
+            val song = row.song
+            val current = currentId == "song/${song.id}"
+            // Offline, a track not on the phone is dimmed only; a tap says why instead of playing.
+            val missing = onPhone != null && !onPhone.has(song.id)
+            Row(Modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .background(if (current) Color.White.copy(alpha = .07f) else Color.Transparent)
+                .combinedClickable(enabled = ready || missing, onClickLabel = "Play", onClick = { if (missing) notice(dev.coda.android.ui.offline.NOT_ON_PHONE) else play(index) },
+                    onLongClick = { menus?.track(song, dev.coda.android.ui.menu.TrackMenuContext(onAlbumPage = true)) },
+                    onLongClickLabel = "Song actions").heightIn(min = 48.dp).padding(vertical = 8.dp, horizontal = 12.dp)
+                .then(if (missing) Modifier.alpha(dev.coda.android.ui.offline.MISSING_ALPHA).semantics { stateDescription = dev.coda.android.ui.offline.NOT_ON_PHONE } else Modifier)
+                .testTag("track-${song.id}"), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(28.dp), contentAlignment = Alignment.CenterEnd) {
+                    if (current) Icon(Icons.AutoMirrored.Filled.VolumeUp, "Playing", Modifier.size(16.dp), tint = accent.text)
+                    else Text("${song.track ?: index + 1}", color = Text3, fontSize = 13.sp)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(song.title, fontSize = 15.sp, lineHeight = 19.sp, color = if (current) accent.text else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (song.artistName != detail.artistName) Text(song.artistName, fontSize = 12.5.sp, lineHeight = 16.sp, color = Text2,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                // One stop per row; the row's long-press action ("Song actions") opens the same sheet.
+                IconButton(onClick = { menus?.track(song, dev.coda.android.ui.menu.TrackMenuContext(onAlbumPage = true)) },
+                    Modifier.testTag("track-menu-${song.id}").decorative()) { Icon(Icons.Default.MoreVert, "Actions for ${song.title}") }
+                TrackDuration(song.duration?.let { "${it/60}:${(it%60).toString().padStart(2, '0')}" }.orEmpty(), Text3, seconds = song.duration?.toLong())
+            }
+        }
+    }
+    val dockPadding = dev.coda.android.ui.shell.LocalDockPadding.current
+    // One backdrop: the Now Playing page dye and glow, fixed behind the scrolling list.
+    BoxWithConstraints(Modifier.fillMaxSize().pageBackdrop(accent)
+        .then(dev.coda.android.ui.common.pageSemanticsOf(detail.name))) {
+        val pageHeight = maxHeight
+        val safe = pageSafeSides()
+        if (wide != null) WideDetailLayout(wide, back, { menus?.album(detail) }, "Album actions", "albumMenu",
+            list = list, barShown = surfaceVisible, art = framedCover) {
+            LazyColumn(Modifier.fillMaxSize().testTag("albumScreen"), state = list, contentPadding = PaddingValues(start = wide.listStart,
+                end = wide.listEnd, top = wide.top, bottom = dockPadding + 16.dp)) {
+                item(key = "header") {
+                    WideDetailHeader(wide, framedCover, Modifier.onPlaced(space::item).padding(bottom = 8.dp)) {
+                        Box(Modifier.fillMaxWidth().semantics { isTraversalGroup = true }) {
+                            TitleBlock(WideAlbumBlockEnd)
+                            // Centred on the three text rows.
+                            PlayButton(Modifier.align(Alignment.TopEnd).padding(top = ((albumTextHeight(type) - 64.dp) / 2).coerceAtLeast(0.dp), end = TextInset))
+                        }
+                    }
+                }
+                songRows()
+            }
+            dev.coda.android.ui.common.CollapsedBarSurface(accent, surfaceAlpha, "albumPinnedSurface", height = wide.top)
+            PinnedRow(Modifier.fillMaxWidth().statusBarsPadding().height(WideTopRow).padding(start = wide.barStart, end = wide.barEnd))
+        } else {
+        LazyColumn(Modifier.fillMaxSize().testTag("albumScreen"), state = list, contentPadding = PaddingValues(bottom = dockPadding + 16.dp)) {
+            item(key = "header") {
+                // TalkBack order: title, artist link, meta, rating (the block, a traversal group), then Play.
+                BoxWithConstraints(Modifier.fillMaxWidth().onPlaced(space::item).semantics { isTraversalGroup = true }) {
+                    val width = maxWidth
+                    val sleeveBottom = width
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).onGloballyPositioned { stagePage.sleeve = rootRect(it) }) {
+                        Cover(Modifier.fillMaxSize())
+                        Box(Modifier.fillMaxWidth().height(104.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .55f), Color.Transparent))))
+                        // Fade into the backdrop colour at the sleeve's current edge, like Now Playing.
+                        SleeveFade(accent, edge = {
+                            if (list.firstVisibleItemIndex == 0) width.toPx() - list.firstVisibleItemScrollOffset else 0f
+                        }, height = { pageHeight.toPx() }, fade = AlbumSleeveFade)
+                    }
+                    // The title block is centred on the Play button's centre (the sleeve's bottom edge), left of it;
+                    // the track list starts right below. The block has a fixed height (see AlbumInfo).
+                    TitleBlock(AlbumBlockEnd, Modifier.padding(top = sleeveBottom - albumTextHeight() / 2))
+                    PlayButton(Modifier.align(Alignment.TopEnd).padding(top = sleeveBottom - PlayOverlap, end = 16.dp))
+                }
+            }
+            songRows()
+        }
+        // A fixed copy takes over from the scrolling sleeve scrim from the first pixel.
+        Box(Modifier.fillMaxWidth().height(104.dp).graphicsLayer {
+            alpha = if (list.firstVisibleItemIndex > 0) 1f else
+                (list.firstVisibleItemScrollOffset / with(density) { 104.dp.toPx() }).coerceIn(0f, 1f)
+        }.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .55f), Color.Transparent))))
+        dev.coda.android.ui.common.CollapsedBarSurface(accent, surfaceAlpha, "albumPinnedSurface")
+        PinnedRow(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(start = 56.dp, end = 56.dp))
         // Back, the pinned title and the menu are read before the track list they are drawn over.
         Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().then(dev.coda.android.ui.common.PageHeader)) {
             // Same 48 dp glass circle (fill and ripple) as the back button.
             // The album's ⋮ opens the one album sheet, as everywhere else.
             GlassIconButton({ menus?.album(detail) }, Modifier.padding(4.dp).testTag("albumMenu"), Color.Black.copy(alpha = .36f * (1f - surfaceAlpha))) { Icon(Icons.Default.MoreVert, "Album actions") }
         }
-        dev.coda.android.ui.common.CodaSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = dev.coda.android.ui.shell.LocalDockPadding.current))
+        }
+        dev.coda.android.ui.common.CodaSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).aboveDock())
         if (state.loading && state.page == null) DelayedProgress(true, Modifier.statusBarsPadding())
-        GlassIconButton(back, Modifier.statusBarsPadding().padding(4.dp).then(dev.coda.android.ui.common.PageHeader), Color.Black.copy(alpha = .36f * (1f - surfaceAlpha))) {
+        if (wide == null) GlassIconButton(back, Modifier.statusBarsPadding().padding(4.dp).then(dev.coda.android.ui.common.PageHeader), Color.Black.copy(alpha = .36f * (1f - surfaceAlpha))) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
         }
     }

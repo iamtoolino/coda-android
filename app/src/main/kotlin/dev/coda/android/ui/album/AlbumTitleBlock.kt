@@ -16,6 +16,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import kotlin.math.roundToInt
+import dev.coda.android.ui.common.DetailType
 import dev.coda.android.ui.common.hiddenWhen
 import dev.coda.android.ui.common.ratingSemantics
 import androidx.compose.ui.platform.LocalDensity
@@ -33,9 +34,8 @@ import dev.coda.android.ui.theme.AccentState
 import dev.coda.core.subsonic.Album
 import dev.coda.core.subsonic.Song
 
-/** The title's largest and smallest size (20 sp). It shrinks in 1 sp steps from [ALBUM_TITLE_MAX_SP] to [ALBUM_TITLE_MIN_SP], then ellipsizes. */
+/** A title shrinks in 1 sp steps from its [DetailType] size to this, then ellipsizes. */
 internal const val ALBUM_TITLE_MIN_SP = 20f
-internal const val ALBUM_TITLE_MAX_SP = 26f
 
 /** The sleeve fade's length (the plain "Like before" look, the PO's choice over the "Darker"). */
 internal val AlbumSleeveFade = 72.dp
@@ -47,11 +47,12 @@ internal val PlayOverlap = 32.dp
 internal val AlbumBlockEnd = 96.dp
 internal val AlbumBlockStart = 20.dp
 
+/** Beside or under a framed cover Play ends on the rows' edge, and the text stops 16 dp before it (BP-U-81). */
+internal val WideAlbumBlockEnd = AlbumBlockStart + 80.dp
+
 /** The block's hit areas may reach this far below its text rows (the gap above the first track). */
 internal val AlbumBlockGap = 8.dp
 
-private const val TitleLineSp = 30f
-private const val ArtistLineSp = 21f
 private const val MetaLineSp = 16f
 private val TitleArtistGap = 4.dp
 private val ArtistMetaGap = 3.dp
@@ -63,21 +64,21 @@ private val RatingTouchSide = 12.dp
  * Height of the three text rows (each Text is forced to its row height: at large or non-linear font scales a font can be
  * taller than its line height, and the block must not grow): fixed (it only follows the font scale), so a long title or a missing rating never moves anything. */
 @Composable
-internal fun albumTextHeight(): Dp = with(LocalDensity.current) { TitleLineSp.sp.toDp() + ArtistLineSp.sp.toDp() + MetaLineSp.sp.toDp() } + TitleArtistGap + ArtistMetaGap
+internal fun albumTextHeight(type: DetailType = DetailType.Phone): Dp = with(LocalDensity.current) { type.titleLineSp.sp.toDp() + type.linkLineSp.sp.toDp() + MetaLineSp.sp.toDp() } + TitleArtistGap + ArtistMetaGap
 
 /** Which of the block's rows are fully scrolled under the pinned bar: they leave the TalkBack tree. */
 @Immutable
 internal data class AlbumRowCover(val artist: Boolean = false, val meta: Boolean = false)
 
 /** Bottom edges of the artist row and of the meta/rating row inside the block, in px (they follow the font scale like the rows). */
-internal fun Density.albumRowBottomsPx(): Pair<Float, Float> {
+internal fun Density.albumRowBottomsPx(type: DetailType = DetailType.Phone): Pair<Float, Float> {
     // Each line converted on its own: with a non-linear font scale the sum of sp is not the sum of the dp.
-    val artistBottom = TitleLineSp.sp.toPx() + ArtistLineSp.sp.toPx() + TitleArtistGap.toPx()
+    val artistBottom = type.titleLineSp.sp.toPx() + type.linkLineSp.sp.toPx() + TitleArtistGap.toPx()
     return artistBottom to artistBottom + ArtistMetaGap.toPx() + MetaLineSp.sp.toPx()
 }
 
 /** The largest size from [maxSp] down to [minSp] in [stepSp] steps whose one-line width [widthPx] fits [availablePx]; [minSp] when none does (the caller then ellipsizes). */
-internal fun fitTitleSp(availablePx: Float, maxSp: Float = ALBUM_TITLE_MAX_SP, minSp: Float = ALBUM_TITLE_MIN_SP, stepSp: Float = 1f,
+internal fun fitTitleSp(availablePx: Float, maxSp: Float = DetailType.Phone.titleSp, minSp: Float = ALBUM_TITLE_MIN_SP, stepSp: Float = 1f,
     widthPx: (Float) -> Float): Float {
     var size = maxSp
     while (size > minSp) {
@@ -85,6 +86,24 @@ internal fun fitTitleSp(availablePx: Float, maxSp: Float = ALBUM_TITLE_MAX_SP, m
         size -= stepSp
     }
     return minSp
+}
+
+/** A detail page's title: one line as high as its [type] says, in the largest size that fits ([fitTitleSp]), then an ellipsis. */
+@Composable
+internal fun DetailTitle(name: String, type: DetailType, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val line = with(density) { type.titleLineSp.sp.toDp() }
+    BoxWithConstraints(Modifier.height(line)) {
+        val measurer = rememberTextMeasurer()
+        val base = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, lineHeight = type.titleLineSp.sp)
+        val available = constraints.maxWidth.toFloat()
+        val sp = remember(name, available, density.density, density.fontScale, base) {
+            fitTitleSp(available, type.titleSp) { size ->
+                measurer.measure(name, base.copy(fontSize = size.sp), softWrap = false, maxLines = 1).size.width.toFloat()
+            }
+        }
+        Text(name, Modifier.requiredHeight(line).then(modifier), style = base.copy(fontSize = sp.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** The hit rectangle's top edge above the artist line so that, with its 1.5 dp share of the gap below, it reaches 48 dp. */
@@ -99,11 +118,12 @@ internal fun artistHitUp(artistLine: Dp, artistTop: Dp): Dp = (MinTouch - artist
  */
 @Composable
 internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, artistTarget: String?, artist: (String) -> Unit,
-    titleModifier: Modifier, infoModifier: Modifier, covered: AlbumRowCover = AlbumRowCover()) {
+    titleModifier: Modifier, infoModifier: Modifier, covered: AlbumRowCover = AlbumRowCover(),
+    type: DetailType = DetailType.Phone, end: Dp = AlbumBlockEnd) {
     val density = LocalDensity.current
     val pageAlpha = LocalPageTextAlpha.current
-    val titleLine = with(density) { TitleLineSp.sp.toDp() }
-    val artistLine = with(density) { ArtistLineSp.sp.toDp() }
+    val titleLine = with(density) { type.titleLineSp.sp.toDp() }
+    val artistLine = with(density) { type.linkLineSp.sp.toDp() }
     val metaLine = with(density) { MetaLineSp.sp.toDp() }
     val artistTop = titleLine + TitleArtistGap
     val metaTop = artistTop + artistLine + ArtistMetaGap
@@ -111,22 +131,11 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
     val base = LocalViewConfiguration.current
     val viewConfiguration = remember(base) { object : ViewConfiguration by base { override val minimumTouchTargetSize = DpSize.Zero } }
     CompositionLocalProvider(LocalViewConfiguration provides viewConfiguration) {
-        Box(infoModifier.fillMaxWidth().padding(start = AlbumBlockStart, end = AlbumBlockEnd).height(metaTop + metaLine + AlbumBlockGap)
+        Box(infoModifier.fillMaxWidth().padding(start = AlbumBlockStart, end = end).height(metaTop + metaLine + AlbumBlockGap)
             .graphicsLayer { alpha = pageAlpha() }
             .semantics { isTraversalGroup = true; traversalIndex = 1f }.testTag("albumInfo")) {
             // Title: one line; smaller in 1 sp steps, then an ellipsis. Its line height stays fixed.
-            BoxWithConstraints(Modifier.height(titleLine)) {
-                val measurer = rememberTextMeasurer()
-                val base = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, lineHeight = TitleLineSp.sp)
-                val available = constraints.maxWidth.toFloat()
-                val sp = remember(detail.name, available, density.density, density.fontScale, base) {
-                    fitTitleSp(available) { size ->
-                        measurer.measure(detail.name, base.copy(fontSize = size.sp), softWrap = false, maxLines = 1).size.width.toFloat()
-                    }
-                }
-                Text(detail.name, Modifier.requiredHeight(titleLine).then(titleModifier).semantics { heading(); traversalIndex = 0f }.testTag("albumTitle"),
-                    style = base.copy(fontSize = sp.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
+            DetailTitle(detail.name, type, titleModifier.semantics { heading(); traversalIndex = 0f }.testTag("albumTitle"))
             // The stars' invisible 94 × 48 touch area: 12 dp beyond each side, from the block's bottom edge
             // up 48 dp (the artist line's top). Declared before the artist link, so where the two meet the link wins.
             var rate by remember(detail.id) { mutableStateOf(false) }
@@ -150,7 +159,7 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
                 .hiddenWhen(covered.artist)
                 .semantics { traversalIndex = 1f }
                 .clickable(enabled = linked, role = Role.Button) { artistTarget?.let(artist) }.testTag("albumArtist")) {
-                Text(detail.artistName, Modifier.padding(top = up).requiredHeight(artistLine), color = accent.text, fontSize = 16.sp, lineHeight = ArtistLineSp.sp,
+                Text(detail.artistName, Modifier.padding(top = up).requiredHeight(artistLine), color = accent.text, fontSize = type.linkSp.sp, lineHeight = type.linkLineSp.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // Meta line and album stars: one line (the stars keep their size). The stars' hit area reaches down into the gap above the first track.

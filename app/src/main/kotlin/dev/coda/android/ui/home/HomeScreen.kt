@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.*
 import dev.coda.android.artwork.*
 import dev.coda.core.subsonic.*
 import dev.coda.android.ui.common.*
+import dev.coda.android.ui.shell.aboveDock
 import dev.coda.core.library.CollectionLength
 import androidx.compose.material.icons.filled.LibraryMusic
 
@@ -49,8 +50,6 @@ internal fun homeKeys(state: HomeState): List<String> = buildList {
         }) add(list.title)
 }
 
-private val HomeMargin = 16.dp
-
 @Composable
 fun HomeScreen(state: HomeState, fetcher: CoverArtFetcher, retry: () -> Unit, resumeHandoff: (String) -> Unit, dismissHandoff: (String) -> Unit, undoDismissHandoff: (String) -> Unit = {}, handoffKeepsMine: String? = null, openSettings: () -> Unit = {}, openPlaylist: (Playlist) -> Unit = {}, openList: (HomeList) -> Unit = {}, open: (Album) -> Unit) {
     val snackbar = remember { SnackbarHostState() }
@@ -75,12 +74,16 @@ fun HomeScreen(state: HomeState, fetcher: CoverArtFetcher, retry: () -> Unit, re
     // The way back's cross-fade keeps the same shelf in view (by its key: the phone may lack a shelf).
     val keys = homeKeys(state)
     val list = dev.coda.android.ui.offline.rememberAnchoredListState { keys.indexOf(it).takeIf { i -> i >= 0 } }
-    val shelves = ShelfActions(HomeMargin, fetcher, openList, open)
-    Box(Modifier.fillMaxSize()) {
+    val shape = windowShape()
+    val sides = pageMargins(shape, LocalRail.current)
+    val shelves = ShelfActions(sides, fetcher, openList, open)
+    // The shelves turn their pages inside the safe area, so none shows behind the rail.
+    val safe = pageSafeSides()
+    Box(Modifier.fillMaxSize().padding(start = safe.start, end = safe.end)) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding().pageSemantics("Home").testTag("home"), state = list,
         contentPadding = PaddingValues(bottom = dev.coda.android.ui.shell.LocalDockPadding.current + 16.dp)) {
         for (key in keys) when (key) {
-        "title" -> item(key) { Row(Modifier.fillMaxWidth().padding(horizontal = HomeMargin), verticalAlignment = Alignment.CenterVertically) {
+        "title" -> item(key) { Row(Modifier.fillMaxWidth().padding(start = sides.start, end = sides.end), verticalAlignment = Alignment.CenterVertically) {
             Text("Home", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             // A plain Settings gear; Sign out lives in Settings' Account card.
             IconButton(onClick = openSettings, Modifier.testTag("homeSettings")) { Icon(Icons.Outlined.Settings, "Settings") }
@@ -97,7 +100,9 @@ fun HomeScreen(state: HomeState, fetcher: CoverArtFetcher, retry: () -> Unit, re
                     val handoffAccent = offered ?: dev.coda.android.ui.theme.rememberAccentState(held)
                     dev.coda.android.ui.theme.AccentTheme(handoffAccent) {
                         HandoffSwipe(visible = state.handoff != null, onDismiss = { hide(queue.handoffIdentity) }) {
-                            Card(onClick = { resumeHandoff(queue.handoffIdentity) }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().testTag("handoff").semantics {
+                            Card(onClick = { resumeHandoff(queue.handoffIdentity) }, modifier = Modifier
+                                .then(if (shape == WindowShape.PhonePortrait) Modifier.padding(horizontal = 12.dp) else Modifier.padding(start = sides.start, end = sides.end).widthIn(max = 480.dp))
+                                .padding(vertical = 8.dp).fillMaxWidth().testTag("handoff").semantics {
                                     customActions = listOf(CustomAccessibilityAction("Not now") { hide(queue.handoffIdentity); true })
                                 },
                                 shape = RoundedCornerShape(18.dp),
@@ -138,8 +143,7 @@ fun HomeScreen(state: HomeState, fetcher: CoverArtFetcher, retry: () -> Unit, re
             else StateBlock(Icons.Default.LibraryMusic, "Your library is empty", "Navidrome hasn't indexed any albums yet.")
         }
     }
-    dev.coda.android.ui.common.CodaSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
-        .padding(bottom = dev.coda.android.ui.shell.LocalDockPadding.current))
+    dev.coda.android.ui.common.CodaSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).aboveDock())
     }
 }
 

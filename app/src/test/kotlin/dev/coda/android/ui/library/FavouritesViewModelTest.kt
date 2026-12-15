@@ -179,7 +179,8 @@ class FavouritesViewModelTest {
             val loads = server.loads
             model.load(); advanceUntilIdle(); assertEquals(loads, server.loads)
             now += CollectionViewModel.FRESH_MS
-            model.load(); settle { model.state.value.answers == 2 }
+            // Asked again each time: while the last list is still being saved, a load does nothing.
+            settle { model.load(); model.state.value.answers == 2 }
         }
     }
 

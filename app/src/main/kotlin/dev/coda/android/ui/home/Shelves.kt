@@ -42,9 +42,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** What every shelf needs: the page's margin, the covers, and what a heading and an album open. */
+/** What every shelf needs: the page's margins, the covers, and what a heading and an album open. */
 @Immutable
-internal data class ShelfActions(val margin: Dp, val fetcher: CoverArtFetcher, val openList: (HomeList) -> Unit, val openAlbum: (Album) -> Unit)
+internal data class ShelfActions(val sides: PageSides, val fetcher: CoverArtFetcher, val openList: (HomeList) -> Unit, val openAlbum: (Album) -> Unit)
 
 /** Page 1: the last played album large, two rows of covers beside it; later pages: two full rows at the same size. */
 @Composable
@@ -124,7 +124,7 @@ private fun <T> Shelf(list: HomeList, items: List<T>, actions: ShelfActions, pag
     count: (ShelfPaging, Int) -> Int = ShelfPaging::shown, inset: Dp = 0.dp, page: @Composable (HomeLayout, Int, List<T>) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = ShelfGap - HeadingPadding).testTag("shelf-${list.title}")) {
         val density = LocalDensity.current
-        val content = maxWidth - actions.margin * 2
+        val content = maxWidth - actions.sides.start - actions.sides.end
         val layout = remember(content, density) { HomeLayout.of(content, density) }
         val pages = paging(layout)
         val shown = items.take(count(pages, items.size))
@@ -133,7 +133,8 @@ private fun <T> Shelf(list: HomeList, items: List<T>, actions: ShelfActions, pag
             ShelfHeading(list, pager, actions)
             // The pager runs to the screen's edges, so a turning page isn't cut off at the margin. A list's pages are all
             // measured: its last one may be shorter and must not change the height.
-            HorizontalPager(pager, contentPadding = PaddingValues(horizontal = actions.margin - inset), pageSpacing = actions.margin,
+            HorizontalPager(pager, contentPadding = PaddingValues(start = actions.sides.start - inset, end = actions.sides.end - inset),
+                pageSpacing = maxOf(actions.sides.start, actions.sides.end),
                 verticalAlignment = Alignment.Top, beyondViewportPageCount = if (inset > 0.dp) ShelfPaging.MAX_PAGES else 0) { index ->
                 // While the page count shrinks the pager may still draw the page that has gone.
                 val range = pages.items(index)
@@ -169,7 +170,7 @@ private fun rememberShelfPager(paging: ShelfPaging, items: Int): PagerState {
 @Composable
 private fun ShelfHeading(list: HomeList, pager: PagerState, actions: ShelfActions) {
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Show all ${list.title}") { actions.openList(list) }
-        .padding(horizontal = actions.margin, vertical = HeadingPadding).heightIn(min = 24.dp).testTag("shelfHeading-${list.title}")
+        .padding(start = actions.sides.start, end = actions.sides.end).padding(vertical = HeadingPadding).heightIn(min = 24.dp).testTag("shelfHeading-${list.title}")
         .semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             CapsText(list.title, Modifier.weight(1f, fill = false))

@@ -13,7 +13,7 @@
 | ID | Rule |
 |---|---|
 | BP-U-10 | The library keeps its screen and scroll position under Now Playing. |
-| BP-U-11 | Now Playing grows out of the mini player. Opened from the playing album's page, it grows out of that page's cover. |
+| BP-U-11 | Now Playing grows out of the playing cover in the mini player or rail. Opened from the playing album's page, it grows out of that page's cover. |
 | BP-U-12 | Loading, errors and waiting states never move the rest of the page. |
 | BP-U-13 | Motion follows the system animation setting. With animations off, states change directly. |
 | BP-U-14 | Colours and sizes come from `design/tokens.json`. |
@@ -55,6 +55,24 @@
 | BP-U-71 | The album's stars show only while the song is part of an album group in the queue. Their space stays. |
 | BP-U-72 | The format line shows a cloud while the song is streamed. Waiting and error messages use the same line. |
 
+## Landscape
+
+| ID | Rule |
+|---|---|
+| BP-U-80 | The window's size chooses the layout, not the device. A window at least 600 dp wide and less than 480 dp tall uses the phone landscape layout. |
+| BP-U-81 | Every layout has the same pages, controls and menus, arranged differently. |
+| BP-U-82 | In phone landscape a rail at the start edge replaces the bottom dock and holds the tabs and the playing cover. If the window is too short for it, the dock stays. |
+| BP-U-83 | Rotating, folding and resizing keep playback, page, scroll position, open sheets and typed text. |
+| BP-U-84 | In Now Playing, Up next and the cover give way before any playback control does. Where little would be left of the cover above the controls, they stand beside it. |
+
+## Large screens
+
+| ID | Rule |
+|---|---|
+| BP-U-90 | A window at least 600 dp wide and 480 dp tall uses a large-screen layout: landscape if it is wider than tall or nearly square, otherwise portrait. |
+| BP-U-91 | Pages that are one list, and settings, are at most 720 dp wide. Shelves and grids gain columns instead of larger gaps. |
+| BP-U-92 | In the large landscape layout Now Playing shows the songs of the playing group beside the cover. Editing the queue stays in the queue sheet. |
+
 ## Favourites
 
 | ID | Rule |
@@ -76,4 +94,4 @@
 
 | ID | Rule |
 |---|---|
-| BP-U-60 | The media notification shows Coda's own icon in the status bar. |
+| BP-U-100 | The media notification shows Coda's own icon in the status bar. |

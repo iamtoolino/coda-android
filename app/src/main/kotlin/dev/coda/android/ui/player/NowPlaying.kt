@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import dev.coda.android.artwork.*
@@ -46,6 +47,8 @@ import dev.coda.android.playback.retryOrTogglePlayback
 import dev.coda.android.playback.currentSeekable
 import dev.coda.android.playback.resolvedSuccessor
 import dev.coda.android.ui.common.GlassIconButton
+import dev.coda.android.ui.common.TopRowInset
+import dev.coda.android.ui.common.morphingFramedArt
 import dev.coda.android.ui.theme.AccentState
 import dev.coda.android.ui.theme.SleeveFade
 import kotlinx.coroutines.delay
@@ -68,12 +71,14 @@ internal fun NowPlaying(
     onArtistId: (artistId: String) -> Unit = {},
     artistsOf: suspend (albumId: String, songId: String) -> List<dev.coda.core.subsonic.ArtistReference> = { _, _ -> emptyList() },
     onAlbum: (albumId: String) -> Unit = {},
-    scroll: androidx.compose.foundation.ScrollState = rememberScrollState(),
-    bottomPadding: androidx.compose.ui.unit.Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+    bottomPadding: androidx.compose.ui.unit.Dp = dev.coda.android.ui.common.navBarBottom(),
     /** Open and close over the playing album's own page (spec M3) instead of the mini player; null: the normal transform. */
     inPlace: InPlace? = null,
     /** The measured mini row's left and right edges in root px (its cover is where the sleeve opens from); null until measured: the unfolded dock's 8 dp insets. Read while drawing. */
     miniSpan: () -> ClosedFloatingPointRange<Float>? = { null },
+    /** The rail's cover in root px, where the framed cover opens from instead of the mini row (BP-U-82). */
+    railCover: Rect? = null,
+    scrolls: PlayerScrolls = rememberPlayerScrolls(),
 ) {
     val metadata = controller.mediaMetadata
     val app = LocalContext.current.applicationContext as dev.coda.android.CodaApp
@@ -84,23 +89,54 @@ internal fun NowPlaying(
     val fullyExpanded by remember { derivedStateOf { expansion() == 1f } }
     val detailsShown by remember { derivedStateOf { expansion() > .25f } }
     val duration = controller.duration.coerceAtLeast(0)
-    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-    BoxWithConstraints(Modifier.fillMaxSize().then(gesture).semantics { paneTitle = "Now Playing"; isTraversalGroup = true }.testTag("nowPlaying")) {
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    // The player's scroll state outlives this page: it must not keep a closed page's layout.
+    DisposableEffect(scrolls) { onDispose { scrolls.frame = null; scrolls.detailsLayout = null } }
+    BoxWithConstraints(Modifier.fillMaxSize().then(gesture).onGloballyPositioned { scrolls.frame = it }.semantics { paneTitle = "Now Playing"; isTraversalGroup = true }.testTag("nowPlaying")) {
         // The overlay clips this full window content during the transform.
         val windowHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-        val width = maxWidth
-        val sleeve = if (windowHeight < 760.dp) minOf(width, (windowHeight - 448.dp).coerceAtLeast(104.dp)) else width
+        // Framed, beside or above the controls, in every window wider than phone portrait (BP-U-81, BP-U-92).
+        val wide = wideNowPlaying()
+        val width = wide?.cover ?: maxWidth
+        val sleeve = wide?.cover ?: if (windowHeight < 760.dp) minOf(width, (windowHeight - 448.dp).coerceAtLeast(104.dp)) else width
         val pageHeight = maxHeight
-        if (inPlace != null) with(androidx.compose.ui.platform.LocalDensity.current) { inPlace.coverEnd = Rect(0f, 0f, width.toPx(), sleeve.toPx()) }
+        // The cover's rect in root px (the player fills the window), mirrored in right-to-left layouts.
+        val coverRect = with(androidx.compose.ui.platform.LocalDensity.current) {
+            val left = wide?.let { if (rtl) maxWidth - it.coverStart - it.cover else it.coverStart } ?: 0.dp
+            val top = wide?.coverTop ?: 0.dp
+            Rect(left.toPx(), top.toPx(), (left + width).toPx(), (top + sleeve).toPx())
+        }
+        if (inPlace != null) inPlace.coverEnd = coverRect
+        val pageWidth = maxWidth
+        /** The mini player's cover in root px (ADR-013). Read while drawing. */
+        fun androidx.compose.ui.unit.Density.miniCover(): Rect = miniCoverRect(miniSpan() ?: 8.dp.toPx()..(pageWidth - 8.dp).toPx(),
+            miniTop.toPx(), rtl, MiniCoverInset.toPx(), MiniCoverSize.toPx())
+        /** The framed cover's place: from the album page's framed cover, the rail's cover or the mini player's. Read while drawing. */
+        fun androidx.compose.ui.unit.Density.morph(): CoverMorph {
+            val frame = dev.coda.android.ui.common.FrameRadius.toPx()
+            return when {
+                inPlace != null -> coverMorph(inPlace.sleeve, frame, coverRect, frame, expansion())
+                railCover != null -> coverMorph(railCover, dev.coda.android.ui.player.RailCoverRadius.toPx(), coverRect, frame, expansion())
+                else -> coverMorph(miniCover(), MiniCoverRadius.toPx(), coverRect, frame, expansion())
+            }
+        }
+        /** TalkBack's order in a wide window, whatever the places on screen: buttons, cover, controls, songs. */
+        fun order(index: Float) = if (wide == null) Modifier else Modifier.semantics { isTraversalGroup = true; traversalIndex = index }
         // In place on a short window (the open sleeve is a centre crop, shorter than wide), the sleeve stays laid out square
         // like the album's while it moves, and a clip window closes from the square onto the centre crop: the picture is
-        // never stretched. Fully open it is the normal crop again.
-        val square = inPlace != null && !fullyExpanded
+        // never stretched. Fully open it is the normal crop again. A framed cover is never cropped.
+        val square = wide == null && inPlace != null && !fullyExpanded
         val crop = if (square) (width - sleeve).coerceAtLeast(0.dp) else 0.dp
-        Box(Modifier.width(width).height(if (square) width else sleeve)
+        Box((if (wide == null) Modifier else Modifier.padding(start = wide.coverStart, top = wide.coverTop))
+            .width(width).height(if (square) width else sleeve)
             .graphicsLayer {
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                if (inPlace != null) {
+                if (wide != null) {
+                    // Only moved and scaled, the frame below rounds it: a clip here would cut the frame's shadow. In place it
+                    // stays opaque and the album page hides its own cover meanwhile, which stands at another rect.
+                    val m = morph()
+                    scaleX = m.scale; scaleY = m.scale; translationX = m.translationX; translationY = m.translationY
+                } else if (inPlace != null) {
                     // From the album page's sleeve: uniform scale (none when both are full width), the crop closing in.
                     val p = expansion()
                     val source = inPlace.sleeve
@@ -114,9 +150,7 @@ internal fun NowPlaying(
                     alpha = (p / .3f).coerceIn(0f, 1f)
                 } else {
                     // ADR-013: from the mini player's cover (its rect and corner) to the full-bleed sleeve (laid out at 0, 0, no corner).
-                    val span = miniSpan() ?: 8.dp.toPx()..(width - 8.dp).toPx()
-                    val from = miniCoverRect(span, miniTop.toPx(), layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl, MiniCoverInset.toPx(), MiniCoverSize.toPx())
-                    val m = sleeveMorph(from, MiniCoverRadius.toPx(), width.toPx(), sleeve.toPx(), expansion())
+                    val m = sleeveMorph(miniCover(), MiniCoverRadius.toPx(), width.toPx(), sleeve.toPx(), expansion())
                     scaleX = m.scaleX; scaleY = m.scaleY; translationX = m.translationX; translationY = m.translationY
                     val radius = androidx.compose.ui.geometry.CornerRadius(m.radiusX, m.radiusY)
                     shape = androidx.compose.foundation.shape.GenericShape { box, _ ->
@@ -124,16 +158,22 @@ internal fun NowPlaying(
                     }
                     clip = m.radiusX > 0f
                 }
-            }) {
+            }
+            // The album page's cover has the frame's shadow already; the mini player's and the rail's have none.
+            .then(if (wide == null) Modifier else Modifier.morphingFramedArt({ morph().radius }, { if (inPlace != null) 1f else expansion() }))
+            .then(order(1f))) {
             val latestRevision = rememberUpdatedState(revision)
             val queue = remember(controller) { RevisionSleeveQueue({ latestRevision.value }, ControllerSleeveQueue(controller)) }
             SleevePager(queue, userScrollEnabled = fullyExpanded, modifier = Modifier.fillMaxSize().testTag("sleevePager")) { page ->
                 CoverImage(fetcher, queue.coverAt(page), Modifier.fillMaxSize(), size = 1440)
             }
-            // The scrim and the bottom fade follow the visible window (no offset unless in place on a short window).
-            Box(Modifier.graphicsLayer { translationY = crop.toPx() / 2 * expansion() }.fillMaxWidth().height(104.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .42f), Color.Transparent))))
-            Box(Modifier.fillMaxSize().graphicsLayer { translationY = -crop.toPx() / 2 * expansion() }) {
-                SleeveFade(accent, edge = { sleeve.toPx() + crop.toPx() * (1 - expansion()) }, height = { pageHeight.toPx() })
+            // The scrim and the bottom fade follow the visible window (no offset unless in place on a short window). A framed
+            // cover stands on the backdrop, clear of the buttons: it has neither.
+            if (wide == null) {
+                Box(Modifier.graphicsLayer { translationY = crop.toPx() / 2 * expansion() }.fillMaxWidth().height(104.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .42f), Color.Transparent))))
+                Box(Modifier.fillMaxSize().graphicsLayer { translationY = -crop.toPx() / 2 * expansion() }) {
+                    SleeveFade(accent, edge = { sleeve.toPx() + crop.toPx() * (1 - expansion()) }, height = { pageHeight.toPx() })
+                }
             }
         }
         // The details are composed past 25 % and fade/slide in as one column (v0.1.5). In place (spec M3) they rise 24 dp
@@ -146,7 +186,10 @@ internal fun NowPlaying(
                 val t = ((expansion() - .25f) / .75f).coerceIn(0f, 1f)
                 alpha = t; translationY = 24.dp.toPx() * (1 - t)
             }
-            Row(reveal.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            val safe = dev.coda.android.ui.common.systemSafeSides()
+            // Above the controls, which run under both buttons in phone landscape.
+            Row(reveal.zIndex(1f).then(order(0f)).fillMaxWidth().statusBarsPadding().padding(start = safe.start + TopRowInset, end = safe.end + TopRowInset),
+                horizontalArrangement = if (wide?.buttonsPaired == true) Arrangement.spacedBy(8.dp, Alignment.End) else Arrangement.SpaceBetween) {
                 GlassIconButton(onCollapse, fill = Color.Black.copy(alpha = .24f)) {
                     Icon(Icons.Default.KeyboardArrowDown, "Collapse player", Modifier.size(28.dp))
                 }
@@ -158,19 +201,23 @@ internal fun NowPlaying(
             var overflowing by remember { mutableStateOf(false) }
             val top = sleeve + 12.dp
             val bottom = bottomPadding
-            val availableHeight = constraints.maxHeight - with(androidx.compose.ui.platform.LocalDensity.current) { (top + bottom).roundToPx() }
+            val box = wide?.controls?.let { Modifier.padding(start = it.start, top = it.top).width(it.width).height(it.height) }
+                ?: Modifier.fillMaxSize().padding(top = top, bottom = bottom)
+            val availableHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+                wide?.controls?.height?.roundToPx() ?: (constraints.maxHeight - (top + bottom).roundToPx())
+            }
+            val compact = wide?.compact == true
             // In place, the play button flies in from above this column (the album's button sits on the sleeve edge); the
             // scroll container would clip it, so it joins only once the player is open (same offset, no clip meanwhile).
-            val scrolls = inPlace == null || fullyExpanded
-            Column(Modifier.fillMaxSize().padding(top = top, bottom = bottom)
+            val clips = inPlace == null || fullyExpanded
+            Column(box.onGloballyPositioned { scrolls.detailsLayout = it }
                 // Measure the actual text and controls; scroll only when their minimum height overflows.
-                .then(if (scrolls) Modifier.verticalScroll(scroll, enabled = overflowing) else Modifier).layout { measurable, constraints ->
+                .then(if (clips) Modifier.verticalScroll(scrolls.details, enabled = overflowing) else Modifier).layout { measurable, constraints ->
                     val height = maxOf(availableHeight, measurable.minIntrinsicHeight(constraints.maxWidth))
                     overflowing = height > availableHeight
                     val child = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
-                    layout(child.width, minOf(child.height, constraints.maxHeight)) { child.placeRelative(0, if (scrolls) 0 else -scroll.value) }
-                }.then(column)
-                ) {
+                    layout(child.width, minOf(child.height, constraints.maxHeight)) { child.placeRelative(0, if (clips) 0 else -scrolls.details.value) }
+                }.then(column).then(order(2f))) {
                 // The artist and album names link to their pages (the player collapses first).
                 val albumId = metadata.extras?.getString("albumId")?.takeIf { it.isNotEmpty() }
                 val songId = controller.currentMediaItem?.mediaId?.removePrefix("song/")
@@ -179,23 +226,24 @@ internal fun NowPlaying(
                 // A new song's names fade over the old ones: one line each, cut off, so nothing moves (BP-U-70).
                 Crossfade(shown, reveal, animationSpec = tween(250), label = "Song text") { song ->
                     Column {
-                        Text(song.title, Modifier.padding(horizontal = 20.dp).testTag("nowPlayingTitle"),
-                            fontSize = 27.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // In phone landscape it ends 8 dp before the two buttons above the controls' end.
+                        Text(song.title, Modifier.padding(start = 20.dp, end = if (wide?.buttonsPaired == true) TopRowClear + 52.dp else 20.dp).testTag("nowPlayingTitle"),
+                            fontSize = 27.sp, lineHeight = TitleLine, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // Artist and album share the full width (see ArtistAlbumLayout), one line each.
                         ArtistAlbumLayout(Modifier.padding(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 3.dp).fillMaxWidth()) {
                             ArtistCreditLine(song.artist, song.albumId, song.songId, accent.text, artistsOf, onArtistId) {
                                 Text(song.artist, Modifier.testTag("nowPlayingArtist")
                                     .clickable(enabled = song.albumId != null && song.songId != null, onClickLabel = "Open artist") { onArtist(song.albumId!!, song.songId!!) },
-                                    color = accent.text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    color = accent.text, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = ArtistLine, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text(" · ", color = Color(0xFFF1F1EE).copy(alpha = .66f), fontSize = 16.sp, maxLines = 1)
+                            Text(" · ", color = Color(0xFFF1F1EE).copy(alpha = .66f), fontSize = 16.sp, lineHeight = ArtistLine, maxLines = 1)
                             Text(song.album, Modifier.testTag("nowPlayingAlbum")
                                 .clickable(enabled = song.albumId != null, onClickLabel = "Open album") { onAlbum(song.albumId!!) },
-                                color = Color(0xFFF1F1EE).copy(alpha = .66f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                color = Color(0xFFF1F1EE).copy(alpha = .66f), fontSize = 16.sp, lineHeight = ArtistLine, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
-                StatusLine(controller, revision, accent, reveal)
+                StatusLine(controller, revision, accent, reveal, compact, stars = wide?.songs == null)
                 // Memory-only lookup also avoids a pending frame on cached replay before the extras tick.
                 val trackCache = app.trackCache
                 val waveform = remember(songId, trackCache, trackCache?.revision, revision) {
@@ -218,25 +266,29 @@ internal fun NowPlaying(
                 }
                 // Hidden from TalkBack: the seek bar already says "0:05 of 6:53".
                 Row(reveal.fillMaxWidth().padding(horizontal = 20.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(playbackTime(position), color = Color.White.copy(alpha = .65f), fontSize = 12.sp)
-                    Text(playbackTime(duration), color = Color.White.copy(alpha = .65f), fontSize = 12.sp)
+                    Text(playbackTime(position), color = Color.White.copy(alpha = .65f), fontSize = 12.sp, lineHeight = TimesLine)
+                    Text(playbackTime(duration), color = Color.White.copy(alpha = .65f), fontSize = 12.sp, lineHeight = TimesLine)
                 }
-                Spacer(Modifier.weight(1f))
-                Transport(controller, revision, accent, reveal = reveal, playFrom = inPlace?.play, expansion = expansion)
-                Spacer(Modifier.weight(.5f))
+                // Beside the songs the controls stack from the cover down; elsewhere they fill the height.
+                val fill = wide?.songs == null
+                if (fill) Spacer(Modifier.weight(1f))
+                Transport(controller, revision, accent, reveal = reveal, playFrom = inPlace?.play, expansion = expansion, compact = compact, give = wide?.give ?: 0.dp)
+                if (fill) Spacer(Modifier.weight(.5f))
                 val next = remember(controller, revision) { controller.resolvedSuccessor() }
-                Row(reveal.padding(horizontal = 12.dp, vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                if (wide?.upNext != false) Row(reveal.padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
                     .background(Color.White.copy(alpha = .07f)).clickable(onClick = onQueue)
-                    .heightIn(min = 60.dp).padding(10.dp).testTag("upNext"),
+                    .heightIn(min = if (compact) 48.dp else 60.dp).padding(horizontal = 10.dp, vertical = if (compact) 8.dp else 10.dp).testTag("upNext"),
                     verticalAlignment = Alignment.CenterVertically) {
-                    CoverImage(fetcher, next?.mediaMetadata?.extras?.getString("coverArtId"), Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+                    CoverImage(fetcher, next?.mediaMetadata?.extras?.getString("coverArtId"), Modifier.size(if (compact) 32.dp else 40.dp).clip(RoundedCornerShape(10.dp)))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text("UP NEXT", fontSize = 10.sp, color = Color.White.copy(alpha = .45f), fontWeight = FontWeight.Bold)
-                        Text(next?.mediaMetadata?.title?.toString() ?: "End of queue", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("UP NEXT", fontSize = 10.sp, lineHeight = UpNextLabelLine, color = Color.White.copy(alpha = .45f), fontWeight = FontWeight.Bold)
+                        Text(next?.mediaMetadata?.title?.toString() ?: "End of queue", fontSize = 14.sp, lineHeight = UpNextTitleLine, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.Default.QueueMusic, "Open queue")
                 }
             }
+            wide?.songs?.let { UpNextList(controller, revision, fetcher, accent, scrolls,
+                Modifier.padding(start = it.start, top = it.top).width(it.width).height(it.height).then(column).then(reveal).then(order(3f))) }
         }
     }
 }
@@ -245,10 +297,13 @@ internal fun NowPlaying(
 @Composable
 internal fun Transport(controller: MediaController, revision: Int, accent: AccentState, modifier: Modifier = Modifier,
     /** The other buttons rise with the details; the play button morphs from the album's [playFrom] (root px). */
-    reveal: Modifier = Modifier, playFrom: Rect? = null, expansion: () -> Float = { 1f }) {
+    reveal: Modifier = Modifier, playFrom: Rect? = null, expansion: () -> Float = { 1f },
+    /** Landscape: play at 72 dp and 8 above and below, less what they [give] the Up next row (BP-U-84). */
+    compact: Boolean = false, give: androidx.compose.ui.unit.Dp = 0.dp) {
+    val play = if (compact) 72.dp else 84.dp
     val waiting = controller.sessionExtras.getBoolean("waiting")
     val buffering = rememberBuffering(controller, revision)
-    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compact) 8.dp - give / 2 else 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         IconButton(onClick = {
             controller.sendCustomCommand(androidx.media3.session.SessionCommand(
@@ -257,27 +312,27 @@ internal fun Transport(controller: MediaController, revision: Int, accent: Accen
             Icon(Icons.Default.Shuffle, "Shuffle remaining queue", tint = Color.White.copy(alpha = .6f))
         }
         IconButton(onClick = { controller.seekToPreviousMediaItem() }, reveal.size(56.dp)) { Icon(Icons.Default.SkipPrevious, "Previous song", Modifier.size(38.dp)) }
-        val radius by animateDpAsState(if (controller.isPlaying) 28.dp else 42.dp, tween(300), label = "Play shape")
+        val radius by animateDpAsState(if (controller.isPlaying) play / 3 else play / 2, tween(300), label = "Play shape")
         // Keep the existing seek-buffering footprint; the waiting ring overlays the normal button.
         var playEnd by remember { mutableStateOf(Rect.Zero) }
-        Box(Modifier.size(if (buffering && !waiting) 90.dp else 84.dp)
+        Box(Modifier.size(if (buffering && !waiting) play + 6.dp else play)
             .then(if (playFrom == null) Modifier else Modifier.onGloballyPositioned { playEnd = it.boundsInRoot() }.graphicsLayer {
                 // Spec M3 `play-button`: opaque from the start, from the album's 64 dp button to its own place and size. The
-                // button and its buffering ring move together, about their shared centre (the 84 dp button's).
+                // button and its buffering ring move together, about their shared centre (the button's).
                 val p = expansion().coerceIn(0f, 1f)
                 if (playEnd != Rect.Zero) {
                     translationX = (playFrom.center.x - playEnd.center.x) * (1 - p); translationY = (playFrom.center.y - playEnd.center.y) * (1 - p)
-                    scaleX = (playFrom.width + (84.dp.toPx() - playFrom.width) * p) / 84.dp.toPx(); scaleY = scaleX
+                    scaleX = (playFrom.width + (play.toPx() - playFrom.width) * p) / play.toPx(); scaleY = scaleX
                 }
             }), contentAlignment = Alignment.Center) {
-            FilledIconButton(onClick = { controller.retryOrTogglePlayback() }, Modifier.size(84.dp)
+            FilledIconButton(onClick = { controller.retryOrTogglePlayback() }, Modifier.size(play)
                 .testTag("nowPlayingPlay").semantics { dev.coda.android.ui.album.PlayFillKey.let { this[it] = accent.fill.toArgb() } },
                 shape = RoundedCornerShape(radius), colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent.fill, contentColor = accent.onFill)) {
                 Crossfade(controller.isPlaying && !waiting, animationSpec = tween(200), label = "Play icon") { playing ->
                     Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Play", Modifier.size(38.dp))
                 }
             }
-            if (buffering || waiting) CircularProgressIndicator(Modifier.requiredSize(90.dp).testTag("nowPlayingSpinner"), color = accent.text, strokeWidth = 3.dp)
+            if (buffering || waiting) CircularProgressIndicator(Modifier.requiredSize(play + 6.dp).testTag("nowPlayingSpinner"), color = accent.text, strokeWidth = 3.dp)
         }
         IconButton(onClick = { controller.seekToNextMediaItem() }, reveal.size(56.dp)) {
             Icon(Icons.Default.SkipNext, "Next song", Modifier.size(38.dp))

@@ -134,7 +134,8 @@ internal fun FastScroller(sections: List<LibrarySection>, target: ScrollTarget, 
         if (fraction >= 1f) target.end() else target.jump(geometry.itemAt(fraction))
         if (target.atStart()) header.show()
     }
-    Box(modifier.fillMaxSize()) {
+    // Clear of a cutout or a navigation bar at the side in landscape.
+    Box(modifier.fillMaxSize().padding(end = dev.coda.android.ui.common.systemSafeSides().end)) {
         // The track carries no input (touches pass to the list): tests read the section under the thumb from it.
         Box(Modifier.align(Alignment.TopEnd).offset { IntOffset(0, topPx().roundToInt()) }
             .layout { measurable, _ ->

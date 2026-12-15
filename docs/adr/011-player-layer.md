@@ -6,9 +6,9 @@
   is hidden from accessibility while the player is open.
 - The queue is a Material 3 modal bottom sheet.
 - The expansion progress is read only while drawing, so opening the player doesn't recompose the library.
-- Swiping the mini player sideways skips. Left is next, and right follows BP-P-1.
+- Swiping the mini player sideways skips. Left is next, and right follows BP-P-1. The rail in phone landscape has no swipe.
 - Queue edits from the UI go through the media controller to `PlaybackController`. The UI holds no queue rules.
-- Repeat is available to media controllers. Coda's own screens have no repeat control.
+- Shuffle and repeat are set in Now Playing and by media controllers.
 
 ## Why
 

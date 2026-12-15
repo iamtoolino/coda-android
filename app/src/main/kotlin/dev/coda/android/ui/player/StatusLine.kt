@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.session.MediaController
@@ -31,13 +33,20 @@ import dev.coda.android.ui.theme.AccentState
 import dev.coda.core.library.TrackListPresentation
 
 /**
+ * Two lines of the error's text at any font size, and never less than the stars' 48 dp touch height, with margins unless
+ * [compact].
+ */
+internal fun Density.statusLineHeight(compact: Boolean): Dp = if (compact) maxOf(48.dp, 52.sp.toDp()) else maxOf(64.dp, 52.sp.toDp() + 8.dp)
+
+/**
  * The line between the song's names and its waveform: the album's stars and the format, or in their place why nothing
- * plays. One height whatever it holds, so the waveform and the buttons never move (BP-U-70…72).
+ * plays. One height whatever it holds, so the waveform and the buttons never move (BP-U-70…72). [stars]: false where the
+ * songs' heading has them (BP-U-92).
  */
 @Composable
-internal fun StatusLine(controller: MediaController, revision: Int, accent: AccentState, modifier: Modifier = Modifier) {
-    // Two lines of the error's text at any font size, and never less than the stars' 48 dp touch height with its margins.
-    val height = with(LocalDensity.current) { maxOf(64.dp, 52.sp.toDp() + 8.dp) }
+internal fun StatusLine(controller: MediaController, revision: Int, accent: AccentState, modifier: Modifier = Modifier, compact: Boolean = false,
+    stars: Boolean = true) {
+    val height = with(LocalDensity.current) { statusLineHeight(compact) }
     Box(modifier.fillMaxWidth().height(height).padding(horizontal = 20.dp).testTag("statusLine"), contentAlignment = Alignment.CenterStart) {
         val error = controller.playerError
         when {
@@ -47,12 +56,12 @@ internal fun StatusLine(controller: MediaController, revision: Int, accent: Acce
                 controller.sessionExtras.getLong("retrySeconds"))
             else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val extras = controller.mediaMetadata.extras
-                val inAlbum = remember(controller, revision) {
+                val inAlbum = stars && remember(controller, revision) {
                     TrackListPresentation.inAlbumGroup(controller.currentMediaItemIndex, controller.mediaItemCount) {
                         controller.getMediaItemAt(it).mediaMetadata.extras?.getString("albumId")?.ifEmpty { null } }
                 }
                 // Their space stays, so the format never moves (BP-U-71).
-                Box(Modifier.width(RatingStar * 5)) { if (inAlbum) AlbumRatingControl(extras, accent.text) }
+                if (stars) Box(Modifier.width(RatingStar * 5)) { if (inAlbum) AlbumRatingControl(extras, accent.text) }
                 // Nothing playing (the queue's end): what the item itself says.
                 FormatChip(AudioDetailsHub.snapshot() ?: extras?.let(AudioDetailsInput::ofMetadata))
             }

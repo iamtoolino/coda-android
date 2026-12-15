@@ -62,22 +62,7 @@ internal fun MiniPlayer(controller: MediaController, revision: Int, fetcher: Cov
     val artist = metadata.artist?.toString().orEmpty()
     val playing = controller.isPlaying
     val waiting = controller.sessionExtras.getBoolean("waiting")
-    val buffering = rememberBuffering(controller, revision)
-    var progress by remember { mutableFloatStateOf(0f) }
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(controller, revision, lifecycle) {
-        // Only while the activity is started (a stopped activity, e.g. with the screen off, keeps its composition).
-        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            while (true) {
-                dev.coda.android.diag.BatteryLog.count(dev.coda.android.diag.BatteryIds.UI_PROGRESS_TICK)
-                run {
-                    progress = if (controller.duration > 0) (controller.currentPosition.toFloat() / controller.duration).coerceIn(0f, 1f) else 0f
-                }
-                if (!controller.isPlaying) break
-                delay(1000)
-            }
-        }
-    }
+    val progress = rememberPlaybackProgress(controller, revision)
     // M1/M2: the label names the thing ("Open player" is the double-tap's label, not part of it); the strip's swipes
     // and the long-press are named actions, Play/Pause follows the state.
     Surface(modifier.combinedClickable(onClick = onOpen, onClickLabel = "Open player", onLongClick = onQueue, onLongClickLabel = "Open queue")
@@ -93,24 +78,81 @@ internal fun MiniPlayer(controller: MediaController, revision: Int, fetcher: Cov
         Box {
             Row(Modifier.heightIn(min = MiniRowHeight).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MiniTrackStrip(controller, metadata, swipe, fetcher, accent, waiting, Modifier.weight(1f))
-                Box(contentAlignment = Alignment.Center) {
-                    IconButton(onClick = { controller.retryOrTogglePlayback() }, modifier = Modifier.size(48.dp).testTag("miniPlayerPlay")) {
-                        Crossfade(playing && !waiting, animationSpec = tween(150), label = "Mini play icon") { active ->
-                            Icon(if (active) Icons.Default.Pause else Icons.Default.PlayArrow, if (active) "Pause" else "Play", Modifier.size(28.dp))
-                        }
-                    }
-                    if (buffering || waiting) CircularProgressIndicator(Modifier.size(36.dp).testTag("miniPlayerSpinner"), color = accent.text, strokeWidth = 2.dp)
-                }
+                PlayPause(controller, revision, accent, waiting)
                 IconButton(onClick = { controller.seekToNextMediaItem() }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.SkipNext, "Next song")
                 }
             }
-            Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp).height(2.5.dp)) {
-                drawLine(Color.White.copy(alpha = .12f), Offset.Zero, Offset(size.width, 0f), size.height)
-                drawLine(accent.text, Offset.Zero, Offset(size.width * progress, 0f), size.height)
-                progressDrawn(progress, controller)
+            ProgressLine(progress, controller, accent, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp).height(2.5.dp))
+        }
+    }
+}
+
+/**
+ * The rail's player part (BP-U-82), the mini player's pieces stacked: the playing cover with its progress line, then
+ * play/pause unless the window is too short for it ([pause] false). Tapping the cover opens Now Playing, a long press the
+ * queue. There is no swipe to skip (ADR-011). [RailGeometry.cover] computes the cover's place from these sizes, in this order.
+ */
+@Composable
+internal fun RailPlayer(controller: MediaController, revision: Int, fetcher: CoverArtFetcher, accent: AccentState, pause: Boolean,
+    onOpen: () -> Unit, onQueue: () -> Unit) {
+    val metadata = controller.mediaMetadata
+    val progress = rememberPlaybackProgress(controller, revision)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // A 52 dp touch target with the 44 dp cover at its top, 3 dp, and the progress line.
+        Column(Modifier.size(52.dp).clip(RoundedCornerShape(RailCoverRadius))
+            .combinedClickable(onClick = onOpen, onClickLabel = "Open player", onLongClick = onQueue, onLongClickLabel = "Open queue")
+            .semantics { contentDescription = "Now playing: ${metadata.title?.toString().orEmpty()} by ${metadata.artist?.toString().orEmpty()}" }
+            .testTag("railPlayer"), horizontalAlignment = Alignment.CenterHorizontally) {
+            CoverImage(fetcher, metadata.extras?.getString("coverArtId"), Modifier.size(44.dp).testTag("railCover").clip(RoundedCornerShape(RailCoverRadius)))
+            // Without play/pause it lies in the capsule's round end, which is narrower.
+            ProgressLine(progress, controller, accent, Modifier.padding(top = 3.dp).width(if (pause) 44.dp else 32.dp).height(2.dp))
+        }
+        if (pause) PlayPause(controller, revision, accent, controller.sessionExtras.getBoolean("waiting"))
+    }
+}
+
+/** The corner of the rail's cover; Now Playing's open starts from it (ADR-013). */
+internal val RailCoverRadius = 8.dp
+
+/** The playing song's progress, 0 to 1, ticking once a second while it plays. */
+@Composable
+private fun rememberPlaybackProgress(controller: MediaController, revision: Int): State<Float> {
+    val progress = remember { mutableFloatStateOf(0f) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(controller, revision, lifecycle) {
+        // Only while the activity is started (a stopped activity, e.g. with the screen off, keeps its composition).
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                dev.coda.android.diag.BatteryLog.count(dev.coda.android.diag.BatteryIds.UI_PROGRESS_TICK)
+                progress.floatValue = if (controller.duration > 0) (controller.currentPosition.toFloat() / controller.duration).coerceIn(0f, 1f) else 0f
+                if (!controller.isPlaying) break
+                delay(1000)
             }
         }
+    }
+    return progress
+}
+
+/** The progress line: a faint track and the accent's fill. Read in draw, so the tick redraws without recomposing. */
+@Composable
+private fun ProgressLine(progress: State<Float>, controller: MediaController, accent: AccentState, modifier: Modifier) = Canvas(modifier) {
+    drawLine(Color.White.copy(alpha = .12f), Offset.Zero, Offset(size.width, 0f), size.height)
+    drawLine(accent.text, Offset.Zero, Offset(size.width * progress.value, 0f), size.height)
+    progressDrawn(progress.value, controller)
+}
+
+/** Play/pause (48 dp, 28 dp icon), with the spinner while buffering for longer than 300 ms or waiting for the connection. */
+@Composable
+private fun PlayPause(controller: MediaController, revision: Int, accent: AccentState, waiting: Boolean) {
+    val buffering = rememberBuffering(controller, revision)
+    Box(contentAlignment = Alignment.Center) {
+        IconButton(onClick = { controller.retryOrTogglePlayback() }, modifier = Modifier.size(48.dp).testTag("miniPlayerPlay")) {
+            Crossfade(controller.isPlaying && !waiting, animationSpec = tween(150), label = "Mini play icon") { active ->
+                Icon(if (active) Icons.Default.Pause else Icons.Default.PlayArrow, if (active) "Pause" else "Play", Modifier.size(28.dp))
+            }
+        }
+        if (buffering || waiting) CircularProgressIndicator(Modifier.size(36.dp).testTag("miniPlayerSpinner"), color = accent.text, strokeWidth = 2.dp)
     }
 }
 

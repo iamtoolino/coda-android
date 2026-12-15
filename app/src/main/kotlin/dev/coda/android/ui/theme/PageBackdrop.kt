@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -40,11 +41,20 @@ fun DrawScope.drawPageBackdrop(accent: AccentState, dyeAlpha: Float = 1f, glowAl
         val end = if (accent.playerBackdrop) size.height else dev.coda.core.accent.OneVoice.PageFadeDp.dp.toPx()
         drawRect(Brush.verticalGradient(0f to accent.page, DyeMiddleStop to accent.pageMiddle, 1f to Base, endY = end), alpha = dyeAlpha)
         if (!accent.playerBackdrop) return@clipRect
-        // Glow: accent 30 % at (0.2 w, 0), radius 0.9 w × 0.5 h, gone by 70 %.
-        withTransform({ scale(1f, size.height * .5f / (size.width * .9f), Offset(size.width * .2f, 0f)) }) {
-            drawRect(Brush.radialGradient(0f to accent.accent.copy(alpha = dev.coda.core.accent.OneVoice.PlayerGlow), .7f to Color.Transparent,
-                center = Offset(size.width * .2f, 0f), radius = size.width * .9f), alpha = glowAlpha)
-        }
+        val geometry = BackdropGeometry(size.width.toDp(), size.height.toDp())
+        drawTopOval(geometry.playerGlowCenterX, geometry.playerGlowRadiusX, geometry.playerGlowRadiusY, geometry.tall, glowAlpha,
+            0f to accent.accent.copy(alpha = dev.coda.core.accent.OneVoice.PlayerGlow), .7f to Color.Transparent)
+    }
+}
+
+/**
+ * A radial light of [stops] on the top edge at [centerX], squashed to an oval [radiusX] across and [radiusY] down. It is
+ * drawn [tall] before the squash, so it fades out inside a short window without a hard line.
+ */
+internal fun DrawScope.drawTopOval(centerX: Dp, radiusX: Dp, radiusY: Dp, tall: Dp, alpha: Float, vararg stops: Pair<Float, Color>) {
+    val center = Offset(centerX.toPx(), 0f)
+    withTransform({ scale(1f, radiusY / radiusX, center) }) {
+        drawRect(Brush.radialGradient(*stops, center = center, radius = radiusX.toPx()), size = Size(size.width, tall.toPx()), alpha = alpha)
     }
 }
 

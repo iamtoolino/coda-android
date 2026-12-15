@@ -53,7 +53,7 @@ internal fun PlaylistsTab(state: CollectionState, sort: PlaylistSort, fetcher: C
     backdrop: TabBackdrop?, retry: () -> Unit, openPlaylist: (String) -> Unit, selectSort: (PlaylistSort) -> Unit) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBar = statusBarTop()
     val statusPx = with(density) { statusBar.toPx() }
     val dock = dev.coda.android.ui.shell.LocalDockPadding.current
     // Local sort: the list is complete in one response. The order, sections and lines are made once per list and sort,
@@ -73,7 +73,7 @@ internal fun PlaylistsTab(state: CollectionState, sort: PlaylistSort, fetcher: C
     val scroller = sections.isNotEmpty()
     val headers = remember(sections) { IntArray(sections.size) { sections[it].start + it } }
     val line = { statusPx + header.bottomPx.coerceAtLeast(0f) - with(density) { 4.dp.toPx() } }
-    val pinned = remember(headers) { derivedStateOf { pinnedSection(headers, list.visibleItems(), line()) } }
+    val pinned = remember(headers, statusPx) { derivedStateOf { pinnedSection(headers, list.visibleItems(), line()) } }
     // Chip change: the list crossfades in 150 ms from the top, as on Albums.
     val fade = remember { Animatable(1f) }
     // Keyed on the sort shown, not the chip's, so it runs once the new order is made (no flash of the old one).
@@ -84,9 +84,11 @@ internal fun PlaylistsTab(state: CollectionState, sort: PlaylistSort, fetcher: C
     val scrollTarget = remember(list) { list.scrollTarget() }
     BoxWithConstraints(Modifier.fillMaxSize().pageSemantics("Playlists").testTag("playlistsTab")) {
         val headerHeight = with(density) { header.heightPx.toDp() }
+        val sides = pageColumnSides(maxWidth)
+        val text = sides + 16.dp
         LazyColumn(Modifier.fillMaxSize().nestedScroll(header.connection).graphicsLayer { alpha = fade.value }.testTag("playlistsList")
             .semantics { collectionInfo = CollectionInfo(rowCount = playlists.size, columnCount = 1) },
-            state = list, contentPadding = PaddingValues(top = statusBar + headerHeight, bottom = dock + 16.dp)) {
+            state = list, contentPadding = PaddingValues(start = sides.start, end = sides.end, top = statusBar + headerHeight, bottom = dock + 16.dp)) {
             when {
                 playlists.isEmpty() && state.failed -> item(key = "failed") {
                     dev.coda.android.ui.offline.CantLoadBlock("Couldn't load playlists", "Check your connection and try again.", retry)
@@ -125,7 +127,7 @@ internal fun PlaylistsTab(state: CollectionState, sort: PlaylistSort, fetcher: C
         // Spec §0.3: one pinned header under the title bar, pushed up by the next one; On its own backdrop band.
         val s = pinned.value
         if (s >= 0 && sections.isNotEmpty()) PinnedHeaderBand(backdrop, list, header.connection, line, { pinnedPush(headers, list.visibleItems(), s, line(), it) },
-            Modifier.padding(horizontal = 16.dp)) {
+            Modifier.padding(start = text.start, end = text.end)) {
             val section = sections[s]
             SectionHeader(section.label, section.count, accent, countText = NumberFormat.getIntegerInstance().format(section.count))
         }
@@ -134,10 +136,10 @@ internal fun PlaylistsTab(state: CollectionState, sort: PlaylistSort, fetcher: C
         })
         Column(Modifier.offset { IntOffset(0, header.drawOffset(statusPx).roundToInt()) }.statusBarsPadding().fillMaxWidth()
             .onSizeChanged { header.heightPx = it.height.toFloat() }.pageHeader()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = text.start, end = text.end), verticalAlignment = Alignment.CenterVertically) {
                 LibraryTitle("Playlists", if (playlists.isEmpty()) null else NumberFormat.getIntegerInstance().format(playlists.size), Modifier.weight(1f))
             }
-            SortChips(PlaylistSort.entries, sort, { it.label }, { it.name }, "playlistSortChips", "playlistSort-", selectSort, accent)
+            SortChips(PlaylistSort.entries, sort, { it.label }, { it.name }, "playlistSortChips", "playlistSort-", selectSort, accent, text)
         }
         if (scroller) FastScroller(sections, scrollTarget, { pinned.value }, header,
             { statusPx + 16.dp.toPx() + header.bottomPx.coerceAtLeast(0f) }, maxHeight - dock - 10.dp, accent)
