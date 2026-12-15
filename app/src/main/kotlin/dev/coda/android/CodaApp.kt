@@ -21,6 +21,8 @@ class CodaApp : Application() {
     /** ADR-008: the process's one network watch (cache, playback, reachability, scrobbles, recovery); never closed. */
     lateinit var network: dev.coda.android.net.NetworkMonitor
         private set
+    /** Called on the network callback thread; set once [reachability] and [serverGate] exist (before that there is nothing to reset). */
+    @Volatile private var onServerNetworkChanged: () -> Unit = {}
     /** Emits whenever a default network becomes available or validated; screens showing an error use it to reload. */
     val networkRecovered: kotlinx.coroutines.flow.SharedFlow<Unit> get() = network.recovered
     /** The one accent source every surface reads (prepare, then commit; see AccentResolver). */
@@ -191,9 +193,7 @@ class CodaApp : Application() {
                     android.util.Log.w("CodaMainThread", violation.javaClass.simpleName + "\n" +
                         violation.stackTrace.joinToString("\n"))
                 }.build())
-        var gate: dev.coda.core.connectivity.ServerGate? = null
-        var reach: dev.coda.core.connectivity.Reachability? = null
-        network = dev.coda.android.net.NetworkMonitor(this) { reach?.networkChanged(); gate?.reset() }
+        network = dev.coda.android.net.NetworkMonitor(this) { onServerNetworkChanged() }
         scope.launch { networkRecovered.collect { accents.retryFailed() } }
         // Kept with the signed-in account (server + user): another account never restores it.
         accents.onPlaybackCommitted = { memory -> accountKeyOf(sessions.state.value)?.let { playbackAccent.write(it, memory) } }
@@ -237,7 +237,7 @@ class CodaApp : Application() {
             } else null,
             // A return to the front gets its grace also while playing (attended stays true then).
             visible = transferGate.visible,
-        ).also { reach = it }
+        )
         scope.launch { network.network.collect(reachability::network) }
         scope.launch { network.blocked.collect(reachability::blocked) }
         coverRetries = dev.coda.core.connectivity.CoverRetries(scope, reachability.state.map { it.reachable }, quietPlayback.screenOn)
@@ -251,7 +251,8 @@ class CodaApp : Application() {
                 dev.coda.core.connectivity.ServerGate.Kind.PING -> dev.coda.android.diag.BatteryIds.SKIPPED_PING
                 dev.coda.core.connectivity.ServerGate.Kind.ALBUM_RESUME -> dev.coda.android.diag.BatteryIds.SKIPPED_ALBUM_RESUME
             })
-        }.also { gate = it }
+        }
+        onServerNetworkChanged = { reachability.networkChanged(); serverGate.reset() }
         reachability.gate = serverGate
         dev.coda.android.net.ServerContact.connect(reachability) { serverGate.reset() }
         scrobbles = dev.coda.android.scrobble.ScrobbleHost(this, scope, sessions, network.available, quietPlayback, serverGate)

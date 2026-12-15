@@ -15,7 +15,8 @@ Rules: [connection.md](../rules/connection.md).
 - **`ServerGate`** holds back background requests while offline or during a shared backoff, so a pending queue save
   and pending plays go out together.
 - The media session reports buffering while waiting.
-- Android's "validated" network flag is ignored, because a server on a local network works without internet.
+- Android's "validated" network flag doesn't decide whether a network is usable, because a server on a local network works
+  without internet. It only tells waiting screens to try again.
 
 ## Why
 

@@ -28,7 +28,7 @@ class VpnUnderlayHandoverTest {
     private fun TestScope.at(ms: Long) { advanceTimeBy(ms - testScheduler.currentTime); runCurrent() }
 
     private class Wiring(val r: Reachability, val gate: ServerGate, val underlay: Underlay<String>) {
-        /** NetworkMonitor's underlay listener with a VPN default, and CodaApp's onNetworkChanged. */
+        /** NetworkMonitor's underlay listener with a VPN default, and CodaApp's onServerNetworkChanged. */
         fun deliver(update: Underlay.Update) {
             if (NetworkMonitor.switched(update, activeVpn = true)) { r.networkChanged(); gate.reset() }
         }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.*
 import dev.coda.core.connectivity.NetworkState
 import dev.coda.core.connectivity.Reachability
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -27,13 +28,16 @@ class NetworkMonitor(
     /** The underlying network decides whether a VPN counts, and gives its metered flag and transport. */
     private val underlying = UnderlyingNetwork(manager)
 
-    // --- The cache and playback reading (re-read from the system at each callback).
-    private fun read(): NetworkState =
-        NetworkPresence.state(NetworkPresence.link(manager.getNetworkCapabilities(manager.activeNetwork)), underlying.link)
-    /** Identifies the active network and its transports; changes only on a real switch, not on RSSI or bandwidth updates. */
+    /** The default network and its capabilities: read once at start, then from the callbacks only. */
+    private var current: Network? = manager.activeNetwork
+    private var caps: NetworkCapabilities? = current?.let { manager.getNetworkCapabilities(it) }
+
+    // --- The cache and playback reading. From the callbacks' own values: while Android blocks the network for Coda,
+    // `activeNetwork` is null, so asking the system would turn every block and unblock into a network switch.
+    private fun read(): NetworkState = NetworkPresence.state(NetworkPresence.link(caps), underlying.link)
+    /** Identifies the default network and its transports; changes only on a real switch, not on RSSI or bandwidth updates. */
     private fun readIdentity(): String {
-        val network = manager.activeNetwork ?: return "none"
-        val caps = manager.getNetworkCapabilities(network)
+        val network = current ?: return "none"
         val transports = listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_ETHERNET,
             NetworkCapabilities.TRANSPORT_VPN).filter { caps?.hasTransport(it) == true }
         return "${network.networkHandle}/$transports"
@@ -42,9 +46,9 @@ class NetworkMonitor(
     private val mutable = MutableStateFlow(read())
     val state = mutable.asStateFlow()
     /** Every callback, signal and bandwidth updates included. */
-    val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val changes = signal()
     /** Real network switches only ([NetworkSwitch]); emitted before [changes]. */
-    val switches = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val switches = signal()
     private val switch = NetworkSwitch(identity, mutable.value)
     private fun changed() {
         identity = readIdentity(); mutable.value = read()
@@ -58,8 +62,6 @@ class NetworkMonitor(
     // callbacks only.
     private fun usable(caps: NetworkCapabilities?) = caps == null || // unknown counts as online
         usable(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET), caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL))
-    @Volatile private var current: Network? = manager.activeNetwork
-    @Volatile private var caps: NetworkCapabilities? = current?.let { manager.getNetworkCapabilities(it) }
     /** A VPN with no non-VPN network underneath (a VPN app in airplane mode) is no network. */
     private fun present() = NetworkPresence.present(
         current?.let { NetworkPresence.link(caps) ?: NetworkPresence.Link(vpn = false, unmetered = false, cellular = false) },
@@ -95,17 +97,17 @@ class NetworkMonitor(
 
     // --- Events.
     /** Each default network's `onAvailable` (the scrobble outbox tries now). */
-    val available = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val available = signal()
     /**
-     * [available], and the first VALIDATED of each default network: a network is often "available" before it
+     * [available], and each time the default network becomes VALIDATED: a network is often "available" before it
      * carries traffic (after airplane mode, behind a VPN); once it is validated, everything waiting tries again at once.
      */
-    val recovered = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private var validated: Network? = null
+    val recovered = signal()
+    private val validation = Validation<Network>()
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
+        // The new network's capabilities follow at once; until then the readings keep the old one.
         override fun onAvailable(network: Network) {
-            changed()
             available.tryEmit(Unit)
             recovered.tryEmit(Unit)
         }
@@ -116,27 +118,21 @@ class NetworkMonitor(
             restrictBackground = manager.restrictBackgroundStatus
             update(switched)
             changed()
-            if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) && validated != network) {
-                validated = network; recovered.tryEmit(Unit)
-            }
+            if (validation.update(network, capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))) recovered.tryEmit(Unit)
         }
         override fun onLost(network: Network) {
-            if (network == current) {
-                current = null
-                caps = null
-                mutableBlocked.value = false
-                update(false)
-            }
+            if (network != current) return
+            current = null
+            caps = null
+            mutableBlocked.value = false
+            validation.lost()
+            update(false)
             changed()
-            if (validated == network) validated = null
         }
         override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
             // Delivered after onCapabilitiesChanged for a new default network, so [current] is already set.
             restrictBackground = manager.restrictBackgroundStatus
             if (network == current) mutableBlocked.value = blocked
-            // `activeNetwork` is null while the default network is blocked for Coda (a process started in the
-            // background): re-read once it is unblocked, or [state] would stay "no network" until the next callback.
-            changed()
         }
     }
     init {
@@ -149,6 +145,8 @@ class NetworkMonitor(
     }
 
     companion object {
+        /** An event without a value. DROP_OLDEST: one slow collector never makes the others miss the latest event. */
+        private fun signal() = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         /** The capability rule (pure, unit-tested): internet, and no captive portal detected. VALIDATED does not matter. */
         fun usable(internet: Boolean, captivePortal: Boolean): Boolean = internet && !captivePortal
         /** Pure, unit-tested: an underlying-network update is a network change when the default is a VPN. */
@@ -169,4 +167,15 @@ class NetworkSwitch(private var identity: String, private var state: NetworkStat
         this.identity = identity; this.state = state
         return switched
     }
+}
+
+/** Tells when the default network becomes validated: a new one, or the same one after it had lost its validation. */
+class Validation<N : Any> {
+    private var validated: N? = null
+    fun update(network: N, isValidated: Boolean): Boolean {
+        val became = isValidated && network != validated
+        validated = network.takeIf { isValidated }
+        return became
+    }
+    fun lost() { validated = null }
 }
