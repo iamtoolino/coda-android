@@ -65,7 +65,7 @@ class Underlay<N : Any>(link: NetworkPresence.Link?) {
  * when [link] changes or on a handover to another underlying network (start only once the owner is fully built:
  * the callback may fire at once).
  */
-class UnderlyingNetwork(private val manager: ConnectivityManager) : AutoCloseable {
+class UnderlyingNetwork(private val manager: ConnectivityManager) {
     private var onChange: (Underlay.Update) -> Unit = {}
     /** Read once at start (any non-VPN network with internet, unmetered first), then from the callback only. */
     private val state = Underlay<Network>(@Suppress("DEPRECATION") manager.allNetworks
@@ -88,5 +88,4 @@ class UnderlyingNetwork(private val manager: ConnectivityManager) : AutoCloseabl
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
         manager.registerBestMatchingNetworkCallback(request, callback, NetworkPresence.handler)
     }
-    override fun close() { manager.unregisterNetworkCallback(callback) }
 }

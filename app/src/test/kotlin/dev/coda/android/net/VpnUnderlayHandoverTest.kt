@@ -17,7 +17,7 @@ import org.junit.Test
 /**
  * With a VPN as the default network, the network under it is handed over from Wi-Fi to mobile data
  * without a loss in between. That is a network change: the failure streak and the server backoff start again, as
- * AndroidConnectivity's other network changes do (CodaApp: `reach.networkChanged(); gate.reset()`). A signal-strength
+ * NetworkMonitor's other network changes do (CodaApp: `reach.networkChanged(); gate.reset()`). A signal-strength
  * update of the same network changes nothing. Fake network ids stand in for android.net.Network.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -28,15 +28,15 @@ class VpnUnderlayHandoverTest {
     private fun TestScope.at(ms: Long) { advanceTimeBy(ms - testScheduler.currentTime); runCurrent() }
 
     private class Wiring(val r: Reachability, val gate: ServerGate, val underlay: Underlay<String>) {
-        /** AndroidConnectivity's underlay listener with a VPN default, and CodaApp's onNetworkChanged. */
+        /** NetworkMonitor's underlay listener with a VPN default, and CodaApp's onNetworkChanged. */
         fun deliver(update: Underlay.Update) {
-            if (AndroidConnectivity.switched(update, activeVpn = true)) { r.networkChanged(); gate.reset() }
+            if (NetworkMonitor.switched(update, activeVpn = true)) { r.networkChanged(); gate.reset() }
         }
     }
 
     private fun TestScope.wiring(): Wiring {
         val r = Reachability(backgroundScope, { testScheduler.currentTime }, probe = { throw SubsonicError.Network(java.io.IOException("down")) })
-        val gate = ServerGate(r, { testScheduler.currentTime })
+        val gate = ServerGate(r.online, { testScheduler.currentTime })
         val underlay = Underlay<String>(null)
         underlay.changed("wifi-1", wifi)
         return Wiring(r, gate, underlay)
@@ -82,7 +82,7 @@ class VpnUnderlayHandoverTest {
     @Test fun withoutAVpnTheDefaultCallbackOwnsNetworkChanges() {
         val underlay = Underlay<String>(null)
         underlay.changed("wifi-1", wifi)
-        assertFalse(AndroidConnectivity.switched(underlay.changed("cell-1", cellular), activeVpn = false))
+        assertFalse(NetworkMonitor.switched(underlay.changed("cell-1", cellular), activeVpn = false))
         assertFalse("a loss then a new network is no handover (availability reports it)",
             underlay.lost("cell-1").handover || underlay.changed("wifi-1", wifi).handover)
     }

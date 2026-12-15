@@ -219,7 +219,7 @@ class ReachabilityTest {
         val server = Server().apply { up = false }
         val quiet = MutableStateFlow(true)
         val r = machine(server, Network.NONE, quiet)
-        val gate = ServerGate(r, { testScheduler.currentTime })
+        val gate = ServerGate(r.online, { testScheduler.currentTime })
         r.gate = gate
         at(10_000)
         r.network(Network.USABLE)
@@ -235,7 +235,7 @@ class ReachabilityTest {
         val server = Server().apply { up = false }
         val quiet = MutableStateFlow(true)
         val r = machine(server, Network.NONE, quiet)
-        val gate = ServerGate(r, { testScheduler.currentTime })
+        val gate = ServerGate(r.online, { testScheduler.currentTime })
         r.gate = gate
         at(10_000)
         r.network(Network.USABLE)

@@ -16,7 +16,7 @@ import org.junit.Test
 class AccountSwitchTest {
     @Test fun aBackoffFromTheOldAccountDoesNotCarryOver() = runTest {
         val r = Reachability(backgroundScope, { testScheduler.currentTime }, probe = { throw SubsonicError.Network(java.io.IOException("down")) })
-        val gate = ServerGate(r, { testScheduler.currentTime })
+        val gate = ServerGate(r.online, { testScheduler.currentTime })
         gate.failed(); gate.failed()
         assertFalse("old account's backoff running", gate.isOpen())
         assertTrue(AccountSwitch.leftAccount("old", "new", signedOut = false))

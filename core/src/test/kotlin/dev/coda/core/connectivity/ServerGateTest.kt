@@ -20,7 +20,6 @@ import org.junit.rules.TemporaryFolder
 class ServerGateTest {
     @get:Rule val folder = TemporaryFolder()
 
-    private class Net(value: Boolean) : Connectivity { override val online = MutableStateFlow(value) }
     private data class Call(val songId: String, val submission: Boolean, val timeMs: Long, val atMs: Long)
 
     private class Api(private val now: () -> Long) : ScrobbleApi {
@@ -37,7 +36,7 @@ class ServerGateTest {
 
     private var clockMs = 1_000_000L
     private fun store() = ScrobbleOutbox(File(folder.root, "scrobbles.json"))
-    private fun TestScope.gate(net: Net, skipped: MutableList<ServerGate.Kind> = mutableListOf()) =
+    private fun TestScope.gate(net: MutableStateFlow<Boolean>, skipped: MutableList<ServerGate.Kind> = mutableListOf()) =
         ServerGate(net, { testScheduler.currentTime }) { skipped += it }
     private fun TestScope.scrobbles(gate: ServerGate, scope: CoroutineScope = backgroundScope, store: ScrobbleStore = store()) =
         ScrobbleCoordinator(scope, store, { clockMs }, StandardTestDispatcher(testScheduler, "IO"), listOf(1_000, 2_000), gate = gate)
@@ -45,7 +44,7 @@ class ServerGateTest {
     private fun started(id: String) = PlaybackEvent.OccurrenceStarted(QueueEntry(id))
 
     @Test fun backoffDoublesFromThirtySecondsToTenMinutesOneStepPerRoundAndResets() = runTest {
-        val net = Net(true); val gate = gate(net)
+        val net = MutableStateFlow(true); val gate = gate(net)
         assertTrue(gate.isOpen()); assertTrue(gate.retriesAllowed)
         val steps = mutableListOf<Long>()
         repeat(8) {
@@ -63,12 +62,12 @@ class ServerGateTest {
     }
 
     @Test fun awaitOpenWakesAtTheBackoffEndOnANetworkAndOnAReset() = runTest {
-        val net = Net(false); val gate = gate(net)
+        val net = MutableStateFlow(false); val gate = gate(net)
         var opened: Long? = null
         fun TestScope.await() = backgroundScope.launch { gate.awaitOpen(); opened = testScheduler.currentTime }.also { opened = null }
         await(); advanceTimeBy(60_000); runCurrent()
         assertNull("offline: closed", opened)
-        net.online.value = true; runCurrent()
+        net.value = true; runCurrent()
         assertEquals("a network opens it", 60_000L, opened)
         gate.failed(); await(); advanceTimeBy(29_000); runCurrent()
         assertNull(opened)
@@ -86,7 +85,7 @@ class ServerGateTest {
      */
     /** Rex r1 P2-2: a reset (or a lost network) between awaitOpen's read of the backoff end and its subscription wakes it. */
     @Test fun awaitOpenDoesNotMissAResetOrALostNetworkRightAfterItReadTheBackoff() = runTest {
-        val net = Net(true)
+        val net = MutableStateFlow(true)
         var inject: (() -> Unit)? = null
         lateinit var gate: ServerGate
         // awaitOpen reads `until`, then the clock: a hook on that clock read lands exactly in the window.
@@ -100,17 +99,17 @@ class ServerGateTest {
         assertEquals("woke on the reset, not after the 30 s step", 0L, woke)
 
         gate.failed()
-        inject = { net.online.value = false }
+        inject = { net.value = false }
         woke = -1L
         backgroundScope.launch { gate.awaitOpen(); woke = testScheduler.currentTime - start }
         runCurrent()
         assertEquals("waits for the network", -1L, woke)
-        gate.reset(); net.online.value = true; runCurrent()
+        gate.reset(); net.value = true; runCurrent()
         assertEquals("woke when the network came back, not at the old step's end", 0L, woke)
     }
 
     @Test fun offlineHourMakesNoRequestThenOneSaveAndAllScrobblesInOrder() = runTest {
-        val net = Net(true); val skipped = mutableListOf<ServerGate.Kind>(); val gate = gate(net, skipped)
+        val net = MutableStateFlow(true); val skipped = mutableListOf<ServerGate.Kind>(); val gate = gate(net, skipped)
         val engine = FakeAudioEngine(); val player = PlaybackController(engine)
         val saves = mutableListOf<QueueHandoffSnapshot>(); val local = mutableListOf<LocalQueueCopy>()
         var screenOn = true
@@ -123,7 +122,7 @@ class ServerGateTest {
         runCurrent(); advanceTimeBy(251); runCurrent()
         assertEquals(1, saves.size)
         val savesBefore = saves.size; val localBefore = local.size
-        net.online.value = false
+        net.value = false
         val played = mutableListOf<Pair<String, Long>>()
         for (i in 0 until 12) {                                 // 12 tracks of 5 minutes
             screenOn = i % 3 != 0
@@ -138,7 +137,7 @@ class ServerGateTest {
         assertTrue("the local copy follows every boundary", local.size >= localBefore + 12)
         assertTrue(ServerGate.Kind.QUEUE_SAVE in skipped && ServerGate.Kind.SCROBBLE in skipped && ServerGate.Kind.NOW_PLAYING in skipped)
         screenOn = false
-        net.online.value = true; gate.reset(); runCurrent(); advanceTimeBy(1_000); runCurrent()
+        net.value = true; gate.reset(); runCurrent(); advanceTimeBy(1_000); runCurrent()
         assertEquals("one save when the network returns", savesBefore + 1, saves.size)
         assertEquals("the latest snapshot", player.currentIndex, saves.last().currentIndex)
         assertEquals(played, api.sent.filter { it.submission }.map { it.songId to it.timeMs })
@@ -152,7 +151,7 @@ class ServerGateTest {
 
     /** Network back but the server down: one shared backoff (30 s doubling to 10 min) for the save and the outbox together. */
     @Test fun serverDownAfterReconnectBacksOffAndResetsOnNetworkChangeAndServerContact() = runTest {
-        val net = Net(true); val gate = gate(net)
+        val net = MutableStateFlow(true); val gate = gate(net)
         val api = Api { testScheduler.currentTime }.apply { down = true }
         val disk = store()
         disk.add(PendingScrobble(serverKey = "k", songId = "s1", playedAtMs = 500), 500)
@@ -186,7 +185,7 @@ class ServerGateTest {
     }
 
     @Test fun scrobblesCompletedOfflineSurviveProcessDeathAndAreSentAfterRestart() = runTest {
-        val net = Net(false); val gate = gate(net)
+        val net = MutableStateFlow(false); val gate = gate(net)
         val api = Api { testScheduler.currentTime }
         val process = CoroutineScope(backgroundScope.coroutineContext + Job())
         val first = scrobbles(gate, process)
@@ -195,7 +194,7 @@ class ServerGateTest {
         assertTrue(api.attempts.isEmpty())
         process.cancel()                                        // process death while offline
         assertEquals(3, store().all().size)
-        val restarted = ServerGate(Net(true), { testScheduler.currentTime })
+        val restarted = ServerGate(MutableStateFlow(true), { testScheduler.currentTime })
         val second = ScrobbleCoordinator(backgroundScope, store(), { clockMs }, StandardTestDispatcher(testScheduler, "IO"),
             listOf(1_000, 2_000), gate = restarted)
         second.setSession(ScrobbleSession("k", api)); runCurrent()
@@ -204,7 +203,7 @@ class ServerGateTest {
     }
 
     @Test fun offlineExitWritesOnlyTheLocalCopy() = runTest {
-        val net = Net(true); val gate = gate(net)
+        val net = MutableStateFlow(true); val gate = gate(net)
         val player = PlaybackController(FakeAudioEngine())
         val saves = mutableListOf<QueueHandoffSnapshot>(); val local = mutableListOf<LocalQueueCopy>()
         val handoff = QueueHandoffCoordinator(player, backgroundScope, "Coda on Android", { null }, { saves += it },
@@ -212,7 +211,7 @@ class ServerGateTest {
         runCurrent()
         player.replaceQueue(listOf(QueueEntry("a"), QueueEntry("b"))); runCurrent(); advanceTimeBy(251); runCurrent()
         assertEquals(1, saves.size)
-        net.online.value = false
+        net.value = false
         val localBefore = local.size
         handoff.terminationSave()!!.invoke()
         assertEquals(1, saves.size); assertEquals(localBefore + 1, local.size)

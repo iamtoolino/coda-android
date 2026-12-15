@@ -18,8 +18,11 @@ class CodaApp : Application() {
     // The instrumentation runner disables launch auto-login before Application.onCreate.
     internal var autoLoginEnabled = true
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    /** Emits whenever a default network becomes available; screens showing an error use it to reload. */
-    val networkRecovered = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** ADR-008: the process's one network watch (cache, playback, reachability, scrobbles, recovery); never closed. */
+    lateinit var network: dev.coda.android.net.NetworkMonitor
+        private set
+    /** Emits whenever a default network becomes available or validated; screens showing an error use it to reload. */
+    val networkRecovered: kotlinx.coroutines.flow.SharedFlow<Unit> get() = network.recovered
     /** The one accent source every surface reads (prepare, then commit; see AccentResolver). */
     val accents = dev.coda.core.accent.AccentResolver(scope)
     /** Which track's waveform intro already ran; survives Now Playing being closed and reopened. */
@@ -182,9 +185,9 @@ class CodaApp : Application() {
                     android.util.Log.w("CodaMainThread", violation.javaClass.simpleName + "\n" +
                         violation.stackTrace.joinToString("\n"))
                 }.build())
-        getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) { networkRecovered.tryEmit(Unit) }
-        })
+        var gate: dev.coda.core.connectivity.ServerGate? = null
+        var reach: dev.coda.core.connectivity.Reachability? = null
+        network = dev.coda.android.net.NetworkMonitor(this) { reach?.networkChanged(); gate?.reset() }
         scope.launch { networkRecovered.collect { accents.retryFailed() } }
         // Kept with the signed-in account (server + user): another account never restores it.
         accents.onPlaybackCommitted = { memory -> accountKeyOf(sessions.state.value)?.let { playbackAccent.write(it, memory) } }
@@ -216,27 +219,24 @@ class CodaApp : Application() {
         val idleConnections = dev.coda.android.net.IdleConnectionCloser(scope, quietPlayback.closesIdleConnections,
             { dev.coda.android.net.HttpClientFactory.client.connectionPool.evictAll() })
         dev.coda.android.net.ConnectionActivity.onActivity = idleConnections::activity
-        var gate: dev.coda.core.connectivity.ServerGate? = null
-        var reach: dev.coda.core.connectivity.Reachability? = null
-        val connectivity = dev.coda.android.net.AndroidConnectivity(this) { reach?.networkChanged(); gate?.reset() }
         reachability = dev.coda.core.connectivity.Reachability(scope, { android.os.SystemClock.elapsedRealtime() }, probe = {
             (sessions.state.value as? dev.coda.android.session.SessionState.Connected)?.session?.client?.let { it.ping(); true }
-        }, quiet = quietPlayback.quiet, initial = connectivity.network.value,
+        }, quiet = quietPlayback.quiet, initial = network.network.value,
             // The back schedule runs only while Coda is visible or playing.
             attended = combine(transferGate.visible, playbackActive) { shown, playing -> shown || playing }
                 .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, transferGate.visible.value || playbackActive.value),
             // Debug and "-pre" builds log each failure (counted or why not); release passes nothing.
             log = if (dev.coda.android.diag.BatteryLog.ENABLED) { line ->
-                dev.coda.android.diag.BatteryLog.reach("$line restrictBackground=${connectivity.restrictBackground}")
+                dev.coda.android.diag.BatteryLog.reach("$line restrictBackground=${network.restrictBackground}")
             } else null,
             // A return to the front gets its grace also while playing (attended stays true then).
             visible = transferGate.visible,
         ).also { reach = it }
-        scope.launch { connectivity.network.collect(reachability::network) }
-        scope.launch { connectivity.blocked.collect(reachability::blocked) }
+        scope.launch { network.network.collect(reachability::network) }
+        scope.launch { network.blocked.collect(reachability::blocked) }
         coverRetries = dev.coda.core.connectivity.CoverRetries(scope, reachability.state.map { it.reachable }, quietPlayback.screenOn)
         // The gate reads the network from the shared state (one reading for both).
-        serverGate = dev.coda.core.connectivity.ServerGate(reachability, { android.os.SystemClock.elapsedRealtime() }) { kind ->
+        serverGate = dev.coda.core.connectivity.ServerGate(reachability.online, { android.os.SystemClock.elapsedRealtime() }) { kind ->
             dev.coda.android.diag.BatteryLog.count(when (kind) {
                 dev.coda.core.connectivity.ServerGate.Kind.QUEUE_SAVE -> dev.coda.android.diag.BatteryIds.SKIPPED_QUEUE_SAVE
                 dev.coda.core.connectivity.ServerGate.Kind.QUEUE_LOAD -> dev.coda.android.diag.BatteryIds.SKIPPED_QUEUE_LOAD
@@ -248,7 +248,7 @@ class CodaApp : Application() {
         }.also { gate = it }
         reachability.gate = serverGate
         dev.coda.android.net.ServerContact.connect(reachability) { serverGate.reset() }
-        scrobbles = dev.coda.android.scrobble.ScrobbleHost(this, scope, sessions, quietPlayback, serverGate)
+        scrobbles = dev.coda.android.scrobble.ScrobbleHost(this, scope, sessions, network.available, quietPlayback, serverGate)
         albumResume = dev.coda.android.scrobble.AlbumResumeHost(this, scope, sessions, serverGate)
         scope.launch {
             var signedIn = false
@@ -304,20 +304,19 @@ class CodaApp : Application() {
                         val job = kotlinx.coroutines.SupervisorJob(scope.coroutineContext[kotlinx.coroutines.Job])
                         offlineJob = job
                         offlineToken = session.token
-                        val monitor = dev.coda.android.net.NetworkMonitor(this@CodaApp)
                         fun current() = (sessions.state.value as? dev.coda.android.session.SessionState.Connected)?.session
                             ?.takeIf { it.token == session.token } ?: throw java.io.IOException("No active session")
                         offlineLibrary.value = dev.coda.android.cache.OfflineLibrary(
-                            CoroutineScope(scope.coroutineContext + job), cache, monitor.state, monitor.changes,
+                            CoroutineScope(scope.coroutineContext + job), cache, network.state, network.changes,
                             // Cache downloads always ask for the whole file: never `timeOffset`.
                             remote = { source ->
                                 current().client.streamUrl(source.songId,
                                     if (source.format == dev.coda.core.playback.StreamFormat.OPUS_128) "opus" else "raw").toString()
                             },
-                            reachability = reachability, onClose = monitor::close, transfersAllowed = transfersAllowed,
-                            onUserWork = transferGate::userAskedForWork, active = cacheActive, savePolicy = { policy, custom -> cacheSettings.setPolicy(policy, custom) }, networkIdentity = { monitor.identity },
+                            reachability = reachability, transfersAllowed = transfersAllowed,
+                            onUserWork = transferGate::userAskedForWork, active = cacheActive, savePolicy = { policy, custom -> cacheSettings.setPolicy(policy, custom) }, networkIdentity = { network.identity },
                             visible = transferGate.visible, screenOn = quietPlayback.screenOn,
-                            coverSource = dev.coda.android.artwork.KeptCoverSource(this@CodaApp, ::current), networkSwitches = monitor.switches)
+                            coverSource = dev.coda.android.artwork.KeptCoverSource(this@CodaApp, ::current), networkSwitches = network.switches)
                         collectCatalogue(CoroutineScope(scope.coroutineContext + job), offlineLibrary.value!!, libraryStore(key)) {
                             current().recentAlbums.get(it)
                         }

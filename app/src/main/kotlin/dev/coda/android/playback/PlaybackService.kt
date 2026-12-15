@@ -61,7 +61,6 @@ class PlaybackService : MediaLibraryService() {
     })
     private var dispatcher: PlaybackEventDispatcher? = null
     private var guard: AudioSessionGuard? = null
-    private var network: dev.coda.android.net.NetworkMonitor? = null
     private var handoff: dev.coda.core.sync.QueueHandoffCoordinator? = null
     private val app get() = application as dev.coda.android.CodaApp
     /**
@@ -119,7 +118,7 @@ class PlaybackService : MediaLibraryService() {
         // stopped); its default is DEFAULT_FOREGROUND_SERVICE_TIMEOUT_MS, 10 min.
         setForegroundServiceTimeoutMs(BackgroundWorkPolicy.DEEP_SLEEP_GRACE_MS)
         dev.coda.android.diag.BatteryLog.event(dev.coda.android.diag.BatteryIds.EV_SERVICE_CREATE)
-        val monitor = dev.coda.android.net.NetworkMonitor(this).also { network = it }
+        val monitor = app.network
         uiVisible.value = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         val engine = PlaybackDependencies.newEngine(this)
         scope.launch { uiVisible.collect { engine.setFastPositionSamples(it) } }
@@ -502,7 +501,7 @@ class PlaybackService : MediaLibraryService() {
         saveOnExit()
         handoff?.close(); app.handoffOffer.value = null; app.handoffKeepsMine.value = null
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycleObserver)
-        guard?.release(); scope.cancel(); network?.close()
+        guard?.release(); scope.cancel()
         app.playbackActive.value = false
         session?.let { it.release(); it.player.release() }
         dispatcher = null // collector finishes when player.release() closes controller.events

@@ -42,7 +42,6 @@ class OfflineLibrary(
     private val reachability: dev.coda.core.connectivity.Reachability,
     client: OkHttpClient = dev.coda.android.net.HttpClientFactory.client,
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
-    onClose: () -> Unit = {},
     /** Class names only: messages may contain URLs. */
     private val log: (String) -> Unit = { android.util.Log.w("CodaCache", it) },
     /**
@@ -135,7 +134,6 @@ class OfflineLibrary(
     @Volatile private var keptCoversDue = false
 
     init {
-        scope.coroutineContext[Job]?.invokeOnCompletion { onClose() }
         // Persisted work (kept sets' pending tracks, the queue download) is known from the constructor on: publish it
         // before anything suspends (the first reachability check can take 15 s), so the transfer job that restarted the
         // process never mistakes "not published yet" for "nothing to do". Kept covers still missing count too (an

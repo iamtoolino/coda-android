@@ -66,7 +66,7 @@ class Reachability(
     private val log: ((String) -> Unit)? = null,
     /** Coda is in the front (an activity started); null, [attended] stands in. */
     private val visible: StateFlow<Boolean>? = null,
-) : Connectivity {
+) {
     enum class Link { ONLINE, OFFLINE, UNREACHABLE, OFFLINE_CHOSEN }
     /** The default network: none, present but unusable (no INTERNET, or a captive portal), usable. */
     enum class Network { NONE, BLOCKED, USABLE }
@@ -133,8 +133,8 @@ class Reachability(
     private val mutableOnline = MutableStateFlow(initial == Network.USABLE)
     /** Any default network, usable or not (search and page fallbacks: "no network" as before, instantly). */
     val hasNetwork: Boolean get() = synchronized(lock) { net != Network.NONE }
-    /** A usable network (the gate's [Connectivity]). */
-    override val online: StateFlow<Boolean> = mutableOnline.asStateFlow()
+    /** A usable network (what [ServerGate] reads). */
+    val online: StateFlow<Boolean> = mutableOnline.asStateFlow()
     private val next = MutableStateFlow<Long?>(null)
     /** A verdict [refresh] waits for: a probe running, or online with a failure not yet confirmed. */
     private val unsettled = MutableStateFlow(false)

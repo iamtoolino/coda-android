@@ -787,7 +787,7 @@ class OfflineLibraryTest {
         val skipped = java.util.concurrent.CopyOnWriteArrayList<dev.coda.core.connectivity.ServerGate.Kind>()
         network.value = NetworkState(available = false, unmetered = false)
         val r = reach(ping = { pings.incrementAndGet() })
-        r.gate = dev.coda.core.connectivity.ServerGate(r, { System.nanoTime() / 1_000_000 }) { skipped += it }
+        r.gate = dev.coda.core.connectivity.ServerGate(r.online, { System.nanoTime() / 1_000_000 }) { skipped += it }
         val host = library(reachability = r)
         seed("track-1")
         eventually("checked") { !host.serverReachable.value && !cache.expiring }
@@ -806,7 +806,7 @@ class OfflineLibraryTest {
         val pings = java.util.concurrent.atomic.AtomicInteger()
         val skipped = java.util.concurrent.CopyOnWriteArrayList<dev.coda.core.connectivity.ServerGate.Kind>()
         val r = reach(ping = { pings.incrementAndGet() })
-        r.gate = dev.coda.core.connectivity.ServerGate(r, { System.nanoTime() / 1_000_000 }) { skipped += it }
+        r.gate = dev.coda.core.connectivity.ServerGate(r.online, { System.nanoTime() / 1_000_000 }) { skipped += it }
         r.succeeded()
         val host = library(reachability = r)
         eventually("checked") { host.serverReachable.value && cache.expiring }
@@ -820,7 +820,7 @@ class OfflineLibraryTest {
     @Test fun aBackoffAloneDoesNotMakeTheServerUnreachable() = runBlocking {
         val pings = java.util.concurrent.atomic.AtomicInteger()
         val r = reach(ping = { pings.incrementAndGet() })
-        val gate = dev.coda.core.connectivity.ServerGate(r, { System.nanoTime() / 1_000_000 })
+        val gate = dev.coda.core.connectivity.ServerGate(r.online, { System.nanoTime() / 1_000_000 })
         r.gate = gate
         gate.failed()
         val host = library(reachability = r)

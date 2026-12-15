@@ -1,8 +1,6 @@
 package dev.coda.android.scrobble
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
 import dev.coda.android.playback.PlaybackDependencies
 import dev.coda.android.session.Session
 import dev.coda.android.session.SessionRepository
@@ -15,6 +13,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
@@ -23,6 +22,8 @@ import kotlinx.coroutines.launch
  * so scrobbles are recorded with the screen off. [scope] must be a main-thread scope.
  */
 class ScrobbleHost(context: Context, private val scope: CoroutineScope, sessions: SessionRepository,
+    /** A default network became available ([dev.coda.android.net.NetworkMonitor.available]). */
+    networkAvailable: Flow<Unit>,
     quiet: dev.coda.android.playback.QuietPlayback? = null, gate: dev.coda.core.connectivity.ServerGate? = null) {
     /** The durable outbox (a sign-in as another account keeps only that account's entries). */
     val outbox = ScrobbleOutbox(File(context.applicationInfo.dataDir, "files/scrobbles.json"))
@@ -45,9 +46,7 @@ class ScrobbleHost(context: Context, private val scope: CoroutineScope, sessions
             }
         }
         quiet?.let { q -> scope.launch { q.quiet.collect { if (!it) coordinator.flushBatch() } } }
-        context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { scope.launch { coordinator.onNetworkAvailable() } }
-        })
+        scope.launch { networkAvailable.collect { coordinator.onNetworkAvailable() } }
     }
 
     /** Sign-out: try to send the unsent plays while the login still works; takes at most [SIGN_OUT_FLUSH_MS], failures keep them. */

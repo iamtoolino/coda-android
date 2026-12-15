@@ -10,6 +10,8 @@ Rules: [connection.md](../rules/connection.md).
   cleanly at the song boundary.
 - **`Reachability`** is the one connection state for the whole app. It is fed by the network, by the result of
   every server request and by its own `ping`.
+- **`NetworkMonitor`** is the app's one watch on Android's networks. The connection state, the cache, playback, the
+  scrobble outbox and the screens all read from it, and nothing else registers a network callback.
 - **`ServerGate`** holds back background requests while offline or during a shared backoff, so a pending queue save
   and pending plays go out together.
 - The media session reports buffering while waiting.

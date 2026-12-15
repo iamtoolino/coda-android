@@ -427,7 +427,7 @@ class QueueHandoffCoordinatorTest {
 
     /** Every local copy carries the last server `changed` seen (server clock), also offline. */
     @Test fun theLocalCopyCarriesTheLastServerChangedSeen() = runTest {
-        val net = object : dev.coda.core.connectivity.Connectivity { override val online = kotlinx.coroutines.flow.MutableStateFlow(true) }
+        val net = kotlinx.coroutines.flow.MutableStateFlow(true)
         val gate = dev.coda.core.connectivity.ServerGate(net, { testScheduler.currentTime })
         val player = PlaybackController(FakeAudioEngine())
         val local = mutableListOf<LocalQueueCopy>()
@@ -435,7 +435,7 @@ class QueueHandoffCoordinatorTest {
         val coordinator = QueueHandoffCoordinator(player, backgroundScope, phone, { remote().copy(changed = "v7") }, { saves += it },
             saveLocal = { local += it }, serverGate = gate)
         advanceTimeBy(251); runCurrent()                       // the Mac's queue is offered: "v7" seen
-        net.online.value = false
+        net.value = false
         player.replaceQueue(listOf(QueueEntry("a")), 0, 0, startsPlaying = false); runCurrent()
         assertEquals(listOf("v7"), local.map { it.serverChanged })
         assertTrue("offline: no server save", saves.isEmpty())
@@ -446,7 +446,7 @@ class QueueHandoffCoordinatorTest {
     @Test fun reconnectSaveIsNewerWins() = runTest {
         // The baseline is the `changed` the first load saw, or (first load failed) our own successful save.
         for ((macSavedMeanwhile, firstLoadFails) in listOf(true to false, false to false, true to true)) {
-            val net = object : dev.coda.core.connectivity.Connectivity { override val online = kotlinx.coroutines.flow.MutableStateFlow(true) }
+            val net = kotlinx.coroutines.flow.MutableStateFlow(true)
             val gate = dev.coda.core.connectivity.ServerGate(net, { testScheduler.currentTime })
             var server: PlayQueue? = remote(phone).copy(changed = "v1")
             val player = PlaybackController(FakeAudioEngine())
@@ -458,11 +458,11 @@ class QueueHandoffCoordinatorTest {
             if (firstLoadFails) player.replaceQueue(listOf(QueueEntry("a"), QueueEntry("b")), 1, 0, startsPlaying = false)
             player.play(); runCurrent(); advanceTimeBy(600); runCurrent()
             assertEquals(1, saves.size)
-            net.online.value = false
+            net.value = false
             player.play(0); runCurrent(); advanceTimeBy(600); runCurrent()   // a track change offline: held back
             assertEquals(1, saves.size)
             if (macSavedMeanwhile) server = remote().copy(changed = "v2")
-            net.online.value = true; runCurrent()
+            net.value = true; runCurrent()
             if (macSavedMeanwhile) {
                 assertEquals("no save over the Mac's newer queue", 1, saves.size)
                 assertEquals("the normal handoff offer", "Coda on Mac", coordinator.offer.value?.changedBy)
@@ -490,7 +490,7 @@ class QueueHandoffCoordinatorTest {
     /** In the reconnect conflict an explicit dismiss is "keep mine"; the offer going away on its own is not. */
     @Test fun dismissInAConflictKeepsMine() = runTest {
         for (case in listOf("dismiss", "untouched", "macNewer", "pausedRefresh", "failingSave")) {
-            val net = object : dev.coda.core.connectivity.Connectivity { override val online = kotlinx.coroutines.flow.MutableStateFlow(true) }
+            val net = kotlinx.coroutines.flow.MutableStateFlow(true)
             val gate = dev.coda.core.connectivity.ServerGate(net, { testScheduler.currentTime })
             var server: PlayQueue? = remote(phone).copy(changed = "v1")
             var serverClock = 2
@@ -508,10 +508,10 @@ class QueueHandoffCoordinatorTest {
             advanceTimeBy(251); runCurrent()
             player.play(); runCurrent(); advanceTimeBy(600); runCurrent()
             assertEquals(1, saves.size)
-            net.online.value = false
+            net.value = false
             player.play(0); runCurrent(); advanceTimeBy(600); runCurrent()          // held back offline
             server = remote().copy(changed = "v9", entry = listOf(Song("m", "M")), currentIndex = 0, current = "m")
-            net.online.value = true; runCurrent()
+            net.value = true; runCurrent()
             val offer = coordinator.offer.value!!
             assertEquals("conflict: the Mac's offer", "Coda on Mac", offer.changedBy)
             assertEquals(1, saves.size)
@@ -585,7 +585,7 @@ class QueueHandoffCoordinatorTest {
 
     /** Exit with a held, unverified save writes only the local copy. */
     @Test fun exitWithAnUnverifiedHeldSaveWritesOnlyTheLocalCopy() = runTest {
-        val net = object : dev.coda.core.connectivity.Connectivity { override val online = kotlinx.coroutines.flow.MutableStateFlow(true) }
+        val net = kotlinx.coroutines.flow.MutableStateFlow(true)
         val gate = dev.coda.core.connectivity.ServerGate(net, { testScheduler.currentTime })
         val player = PlaybackController(FakeAudioEngine())
         val saves = mutableListOf<QueueHandoffSnapshot>()
@@ -593,9 +593,9 @@ class QueueHandoffCoordinatorTest {
         val coordinator = QueueHandoffCoordinator(player, backgroundScope, phone, { remote(phone) }, { saves += it },
             saveLocal = { local += it }, serverGate = gate)
         advanceTimeBy(251); runCurrent()
-        net.online.value = false
+        net.value = false
         player.play(0); runCurrent(); advanceTimeBy(600); runCurrent()   // held back offline
-        net.online.value = true                                         // back, but the worker has not verified yet
+        net.value = true                                         // back, but the worker has not verified yet
         val exit = coordinator.terminationSave()!!
         exit()
         assertTrue("no server save at exit", saves.isEmpty())
