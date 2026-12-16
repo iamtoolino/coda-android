@@ -193,7 +193,7 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
                     .then(if (covered.meta) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier.testTag("albumRatingHit"))) {
                     Column(Modifier.padding(top = share)) {
                         RatingControl(detail.id, detail.userRating ?: 0, "Album rating", accent.text, starSize = StarSize, compact = true,
-                            requested = rate, onDismiss = { setRate(false) }, semantics = false)
+                            requested = rate, onOpen = { setRate(true) }, onDismiss = { setRate(false) }, semantics = false)
                     }
                 }
                 Box(Modifier.width(HeartWidth).fillMaxHeight()) {

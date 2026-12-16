@@ -45,7 +45,8 @@ internal fun RatingControl(id: String, initial: Int, label: String, tint: Color,
     /** The double-tap's label ("Rate album"): it opens the editor. */
     rateLabel: String = "Rate album",
     starSize: Dp = RatingStar, compact: Boolean = false,
-    requested: Boolean = false, onDismiss: () -> Unit = {},
+    /** The caller's own record that the editor is open, so a new layout opens it again ([requested]) (BP-U-83). */
+    requested: Boolean = false, onOpen: () -> Unit = {}, onDismiss: () -> Unit = {},
     /** False where the caller's larger touch area carries the rating's semantics instead (the album header). */
     semantics: Boolean = true) {
     val model = LocalLibraryActions.current ?: return
@@ -54,7 +55,8 @@ internal fun RatingControl(id: String, initial: Int, label: String, tint: Color,
     var edit by remember(id) { mutableStateOf(false) }
     var anchor by remember(id) { mutableStateOf(Rect.Zero) }
     val haptic = LocalHapticFeedback.current
-    fun open() { edit = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+    // However it opens (a tap on the stars, the caller's touch area, TalkBack), the caller learns of it.
+    fun open() { if (edit) return; edit = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); onOpen() }
     LaunchedEffect(requested) { if (requested) open() }
     Box(Modifier.onGloballyPositioned { anchor = it.boundsInWindow() }) {
         Row(Modifier.heightIn(min = if (compact) 0.dp else 48.dp)
