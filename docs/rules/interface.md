@@ -34,7 +34,7 @@
 |---|---|
 | BP-U-30 | Offline, lists show what is on the phone, and Play takes only those songs. |
 | BP-U-31 | Only complete albums hides albums with missing songs from offline lists, in the app and in Android Auto. An album whose song total is unknown counts as incomplete. |
-| BP-U-33 | Offline, a playlist shows as soon as one of its songs is on the phone. With Only complete albums on, it needs at least half of its songs and at least 3. Prefer offline playlists always show. |
+| BP-U-33 | Offline, a playlist Coda has opened before shows as soon as one of its songs is on the phone. With Only complete albums on, it needs at least half of its songs and at least 3. Prefer offline playlists always show. |
 | BP-U-34 | If a refresh fails while a list is on screen, the list stays and Coda tries again later without a message. |
 | BP-U-32 | Cached content stays visible while it refreshes. |
 
@@ -45,7 +45,7 @@
 | BP-U-60 | A shelf's heading opens the full list in the same order. An empty shelf isn't shown. |
 | BP-U-61 | Shelves move by whole pages, at most four, and fill the width in every layout, as the card for another device's queue does. No cover is cut off. Favourites and Playlists may end on a partly filled page; a later page keeps the shelf's height. Recently Played and Recently Added leave an incomplete last page or second row to the full list, and have a gap only when there are too few albums to fill them. |
 | BP-U-62 | The playing album isn't shown in Home's Recently Played. Other shelves keep it and mark it. |
-| BP-U-63 | An album that can be resumed shows its progress on its cover in Recently Played. |
+| BP-U-63 | An album that can be resumed shows its progress on its cover in Recently Played, on Home and in Albums. |
 
 ## Album page
 
@@ -65,7 +65,7 @@
 |---|---|
 | BP-U-70 | Nothing moves when the song changes. Long titles and names are cut off. |
 | BP-U-71 | The album's stars and heart show only while the song is part of an album group in the queue. Their space stays. |
-| BP-U-72 | The format line shows a cloud while the song is streamed. Waiting and error messages use the same line. |
+| BP-U-72 | The format line names the file that plays: lossless with bit depth and sample rate ("FLAC 24/96"), lossy with its bitrate ("MP3 320"). It shows a cloud while the song is streamed. Waiting and error messages use the same line. |
 
 ## Landscape
 
@@ -101,6 +101,7 @@
 | BP-U-40 | Artwork reaches the car as a content address without a server address or credentials. |
 | BP-U-41 | The car display controls its own colours. Coda's accent isn't used there. |
 | BP-U-42 | While the server is unreachable, the car's lists and voice requests use the music on the phone at once, without asking the server. While the car is in use, they return to the server within about a minute of it answering again; after a longer pause the first request asks the server itself. A failed voice request is reported. |
+| BP-U-43 | The car's Home also has Continue Listening, after Recently Played; a tap resumes the album. It is left out while the car's lists come from the phone. |
 
 ## Notification
 

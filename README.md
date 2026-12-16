@@ -26,7 +26,7 @@ Homepage: [coda-android.vercel.app](https://coda-android.vercel.app)
 
 ## Install
 
-Coda runs on arm64 phones with Android 16 or newer. Download the APK from the
+Coda runs on arm64 phones, foldables and tablets with Android 16 or newer. Download the APK from the
 [latest release](../../releases/latest) and follow the [install guide](docs/install.md). Coda isn't in an app store.
 
 ## Documentation

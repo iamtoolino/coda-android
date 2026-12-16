@@ -6,7 +6,8 @@ Coda uses the Subsonic API 1.16.1 with some OpenSubsonic fields.
 
 - Sent to `<server>/rest/<endpoint>.view` with user name, salt and token (`md5(password + salt)`), and a new salt each
   time. The client name is "Coda on" and the device name.
-- Changes are sent as a form body, so long queues don't exceed the address length.
+- Changes are sent as a form body, so long queues don't exceed the address length. `setRating` and `scrobble`, which
+  carry only a few values, are sent in the address.
 - Redirects follow BP-C-5 in [connection.md](rules/connection.md).
 - Navidrome's `X-Total-Count` header is used for paging when the server sends it.
 

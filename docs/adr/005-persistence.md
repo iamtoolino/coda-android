@@ -5,10 +5,11 @@
 | Data | Where |
 |---|---|
 | Library pages, offline catalogue with search, accents, waveforms, cover and cache index | Room database `library.db`, one per account |
-| Settings | Preferences DataStore |
+| Settings, the playing album's colour | Preferences DataStore |
 | Sign-in | AES-256-GCM file, key in the Android Keystore |
 | This phone's queue | One JSON file per account, replaced atomically |
 | Plays waiting for the server | One JSON file, replaced atomically |
+| Servers that worked over https, consents to unencrypted connections, the artwork signing key | Small files of their own |
 
 - **Cache tables are authoritative.** They say what is on the phone and what the user wants to keep.
 - **Catalogue tables can be rebuilt** from the server.
@@ -25,4 +26,5 @@ itself, because Subsonic's token is derived from it with a new salt for each req
 ## Consequences
 
 - The Keystore key doesn't move to a new phone, so the user signs in again there.
-- Signing in to another account starts with that account's own database and files.
+- Signing in to another account deletes the previous account's database and files first (BP-S-28), so the phone
+  never holds two libraries.

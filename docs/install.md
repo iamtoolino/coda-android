@@ -2,7 +2,7 @@
 
 ## You need
 
-- A phone with Android 16 (API 36) or newer and an arm64 processor.
+- A phone, foldable or tablet with Android 16 (API 36) or newer and an arm64 processor.
 - A Navidrome server, or another server with the OpenSubsonic API, that the phone can reach.
 
 ## Install
@@ -19,8 +19,8 @@ If your server uses your own certificate authority, add its certificate to Andro
 
 Install the new APK over the old one. Your sign-in, settings and music stay.
 
-Releases up to v1.1.0 were an earlier prototype with a different app id. They can't be updated, so uninstall the
-prototype and install Coda fresh.
+An earlier prototype of Coda has a different app id and can't be updated to this app. Uninstall the prototype and
+install Coda fresh.
 
 ## Android Auto
 

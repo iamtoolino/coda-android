@@ -18,7 +18,7 @@
 | BP-S-10 | The current song and the next 2 to 10 songs (Songs cached ahead) are cached before they play, on any network. |
 | BP-S-11 | Prefer offline keeps an album or playlist on the phone. Its songs are downloaded only on unmetered Wi-Fi. On other networks they wait, without asking. |
 | BP-S-15 | Turning Prefer offline off deletes nothing. The songs then follow the normal times, and songs never played get a new heard-once time from that moment. |
-| BP-S-12 | Load for offline downloads the current queue once, on any network. |
+| BP-S-12 | Cache queue ahead downloads the current queue once, on any network. |
 | BP-S-13 | Other music stays for a time that depends on whether it was heard once or more often. Playing it again restarts the time. |
 | BP-S-14 | The times are always ordered: heard once ≤ heard again ≤ kept. Moving one setting moves the others along with it. |
 
@@ -42,3 +42,4 @@ Custom times run from 12 hours to 1 year, or as long as possible.
 | BP-S-25 | Covers are never evicted. They count as used space, and music makes room for them. |
 | BP-S-26 | Waveforms outlive their audio file. They leave after a year, or beyond 20,000 songs. |
 | BP-S-27 | Nothing Coda stores is included in Android backups. |
+| BP-S-28 | The phone keeps the music and library of one account. Signing in to another account deletes the previous account's music, saved pages, queue copy, covers and plays not yet sent to the server. Signing in again to the same account, in any letter case, keeps everything. |

@@ -11,7 +11,7 @@ Rules: [storage.md](../rules/storage.md).
 - The index is in the account's database ([ADR-005](005-persistence.md)).
 - One pure planner decides what is deleted. The preview in Settings and the actual deletion both use it, so they
   always agree.
-- Prefer offline and Load for offline run as a user-initiated data transfer job with one notification. The
+- Prefer offline and Cache queue ahead run as a user-initiated data transfer job with one notification. The
   read-ahead runs in the playback service.
 - The unmetered rule is checked by Coda itself. Android's own unmetered constraint also needs a validated
   internet connection, and a server on a local network doesn't have one.

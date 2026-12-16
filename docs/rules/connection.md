@@ -5,7 +5,7 @@
 | ID | Rule |
 |---|---|
 | BP-C-1 | An address without `http://` or `https://` is tried with https first. |
-| BP-C-2 | Coda falls back to http only if https is refused, times out or is clearly answered in plain http. It never falls back after a certificate error. |
+| BP-C-2 | Coda falls back to http only if https is refused, times out or is clearly answered in plain http. It never falls back after a certificate error, nor for a server that has worked over https until that server is removed from the recent servers. |
 | BP-C-3 | Looking for the server sends no credentials. |
 | BP-C-4 | Before the first unencrypted sign-in, Coda explains that the connection has no encryption and asks. |
 | BP-C-5 | A redirect is followed only on the same host, and never from https to http. |
