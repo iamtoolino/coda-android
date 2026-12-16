@@ -103,6 +103,8 @@ internal fun RailPlayer(controller: MediaController, revision: Int, fetcher: Cov
     val metadata = controller.mediaMetadata
     val progress = rememberPlaybackProgress(controller, revision)
     val waiting = controller.sessionExtras.getBoolean("waiting")
+    // Read here, not in the semantics block, so a pause recomposes it and the action's name follows (BP-U-21).
+    val playing = controller.isPlaying
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // A 52 dp touch target with the 44 dp cover at its top, 3 dp, and the progress line.
         Column(Modifier.size(52.dp).clip(RoundedCornerShape(RailCoverRadius))
@@ -110,7 +112,7 @@ internal fun RailPlayer(controller: MediaController, revision: Int, fetcher: Cov
             .semantics {
                 contentDescription = "Now playing: ${metadata.title?.toString().orEmpty()} by ${metadata.artist?.toString().orEmpty()}"
                 // Also where the rail has no room for play/pause.
-                customActions = playerActions(controller, waiting, controller.isPlaying, onQueue)
+                customActions = playerActions(controller, waiting, playing, onQueue)
             }
             .testTag("railPlayer"), horizontalAlignment = Alignment.CenterHorizontally) {
             CoverImage(fetcher, metadata.extras?.getString("coverArtId"), Modifier.size(44.dp).testTag("railCover").clip(RoundedCornerShape(RailCoverRadius)))
