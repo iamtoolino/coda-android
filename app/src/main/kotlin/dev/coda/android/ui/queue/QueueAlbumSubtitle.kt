@@ -9,8 +9,6 @@ private const val NBSP = " "
 internal fun albumSubtitleTail(year: Int?, totalMs: Long): String =
     (if (year != null && year > 0) "$NBSP·$NBSP$year" else "") + (CollectionLength.ofMs(totalMs)?.let { "$NBSP·$NBSP$it" } ?: "")
 
-internal fun albumSubtitle(artist: String, year: Int?, totalMs: Long): String = artist + albumSubtitleTail(year, totalMs)
-
 internal fun albumSubtitleSpoken(artist: String, year: Int?, totalMs: Long): String =
     listOfNotNull(artist, year?.takeIf { it > 0 }?.toString(), CollectionLength.spokenMs(totalMs)).joinToString(", ")
 

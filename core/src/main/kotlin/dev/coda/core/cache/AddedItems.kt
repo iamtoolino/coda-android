@@ -51,7 +51,7 @@ data class KeptTrack(val id: String, val format: SongFormat = SongFormat(), val 
 
 /**
  * An added set ("Keep offline" on an album, playlist or track). Keys: `album/<id>`, `playlist/<id>`, `track/<id>`; sets
- * `queue/<hash>` from the former "Keep queue offline" are no longer made and simply expire ("Load for offline" is a
+ * `queue/<hash>` from the former "Keep queue offline" are no longer made and simply expire ("Cache queue ahead" is a
  * one-shot read-ahead). [addedAt] is the last renewal, in wall-clock ms. The queue download reuses this
  * shape (key [DownloadLines.QUEUE_KEY]) without being an added set.
  */

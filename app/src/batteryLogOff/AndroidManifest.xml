@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Merged only into builds without the battery log (releases without -pre, benchmark; app/build.gradle.kts).
+<!-- Merged only into releases without the battery log (no -pre in the version; app/build.gradle.kts). Benchmark
+     builds keep their own manifest.
      App info then offers "Manage space" (opens Music storage) instead of "Clear storage"; debug and -pre keep Clear. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:manageSpaceActivity="dev.coda.android.ManageSpaceActivity">

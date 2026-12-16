@@ -65,7 +65,7 @@ class CoverArtFetcher internal constructor(
     private val directory by lazy { File(context.cacheDir, "artwork") }
     val serverKey = CoverArtKeyer.account(session.client.configuration.serverUrl, session.client.configuration.username)
     private val app = context.applicationContext as? dev.coda.android.CodaApp
-    private val musicKey = dev.coda.core.cache.TrackCache.serverKey(session.client.configuration.serverUrl, session.client.configuration.username)
+    private val musicKey = session.accountKey
     /** This account's music cache, whose one cover store holds the kept covers (same lock, line and size total as their owners). */
     private fun kept(): dev.coda.core.cache.TrackCache? = app?.trackCache?.takeIf { it.directory.name == musicKey }
     private fun readImage(file: File): ByteArray? = runCatching { file.readBytes().takeIf(::isImage) }.getOrNull()

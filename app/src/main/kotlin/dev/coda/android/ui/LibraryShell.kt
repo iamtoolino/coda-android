@@ -120,10 +120,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
     // "Back online · updating" stays long enough to read.
     LaunchedEffect(offlineViews) { offlineViews.holdBackOnline() }
     // The account's library.db (also its library pages, see [snapshots]).
-    val library = remember(session.token) {
-        val config = session.client.configuration
-        app.libraryStore(dev.coda.core.cache.TrackCache.serverKey(config.serverUrl, config.username))
-    }
+    val library = remember(session.token) { app.libraryStore(session.accountKey) }
     // Offline (automatic or chosen) every view shows what's on the phone, from the catalogue and the cache.
     val phoneLibrary = remember(library) {
         // Playlist covers from the artwork store only (PlaylistCover).
@@ -529,8 +526,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         dev.coda.android.ui.common.LocalRail provides (rail != null),
         dev.coda.android.ui.offline.LocalOfflineViews provides offlineViews,
         dev.coda.android.ui.offline.LocalPhoneNotice provides phoneNotice) {
-    val playerAccent = rememberAccentState(playbackDisplayed.selection, playerBackdrop = true)
-    PlayerLayer(controller, revision, fetcher, playerAccent, dockTint, rail, playerOpen, playerSnackbar, dockLayer = { mini, playerDock ->
+    PlayerLayer(controller, revision, fetcher, playbackAccent, dockTint, rail, playerOpen, playerSnackbar, dockLayer = { mini, playerDock ->
         Box(Modifier.fillMaxSize()) {
             val select: (Int) -> Unit = { index -> tab = index; albumId = null; artistId = null; playlistId = null; settingsOpen = false }
             // P3 (slice a): when the dock folds the line follows it down (no gap above the folded dock). Read inside the dock
@@ -538,7 +534,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
             val dockFold = dev.coda.android.ui.shell.dockFold(dockState, controller?.currentMediaItem != null)
             if (rail != null) dev.coda.android.ui.shell.SideRail(rail, tab, select, controller?.currentMediaItem != null, playbackAccent,
                 playerDock.modifier, dockTint, mini)
-            else dev.coda.android.ui.shell.BottomDock(tab, select, dockState, controller?.currentMediaItem != null, pageTheme, playbackAccent,
+            else dev.coda.android.ui.shell.BottomDock(tab, select, dockState, controller?.currentMediaItem != null, playbackAccent,
                 Modifier.align(Alignment.BottomCenter).then(playerDock.modifier), dockTint, mini)
             // Above the dock's shade (drawn by BottomDock over the page), under the player when it opens.
             dev.coda.android.ui.theme.AccentTheme(pageAccent) {

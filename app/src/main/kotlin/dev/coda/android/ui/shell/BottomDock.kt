@@ -223,7 +223,7 @@ internal fun Modifier.dockFeedback(press: DockPress, ring: State<Float>, color: 
 
 @Composable
 fun BottomDock(tab: Int, select: (Int) -> Unit, state: DockState, hasItem: Boolean,
-    page: AccentState, playback: AccentState, modifier: Modifier = Modifier, dockTint: Float = .12f, mini: @Composable () -> Unit) {
+    playback: AccentState, modifier: Modifier = Modifier, dockTint: Float = .12f, mini: @Composable () -> Unit) {
     val fold by dockFold(state, hasItem)
     val queued by animateFloatAsState(if (hasItem) 1f else 0f,
         tween(if (hasItem) 400 else 300, easing = CubicBezierEasing(.05f, .7f, .1f, 1f)), label = "Dock queue")

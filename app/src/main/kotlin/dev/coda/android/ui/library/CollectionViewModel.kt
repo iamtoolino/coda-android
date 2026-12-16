@@ -84,7 +84,7 @@ class CollectionViewModel internal constructor(
             val whole = library?.takeIf { now - libraryAt < FRESH_MS }
             when {
                 same && mutable.value.complete && !mutable.value.failed && now - completedAt < FRESH_MS -> return
-                same && !mutable.value.complete && fresh.isNotEmpty() && job?.isActive != true && moreJob?.isActive != true -> { resume(type); return }
+                same && !mutable.value.complete && fresh.isNotEmpty() && job?.isActive != true && moreJob?.isActive != true -> { resume(); return }
                 whole != null -> { derive(type, sections, whole); return }
             }
         }
@@ -125,7 +125,7 @@ class CollectionViewModel internal constructor(
         if (fresh.isEmpty() && now.albums.isEmpty()) kind = null
     }
 
-    private fun resume(type: AlbumListType) {
+    private fun resume() {
         job = viewModelScope.launch {
             try { fill() }
             catch (e: CancellationException) { throw e }

@@ -72,8 +72,7 @@ class ArtworkContentProvider : ContentProvider() {
      */
     private fun localCopy(context: android.content.Context, session: dev.coda.android.session.Session, source: CoverArtFetcher,
         id: String, size: Int): Pair<String, ByteArray>? {
-        val config = session.client.configuration
-        val musicKey = dev.coda.core.cache.TrackCache.serverKey(config.serverUrl, config.username)
+        val musicKey = session.accountKey
         val covers = (context.applicationContext as CodaApp).trackCache?.takeIf { it.directory.name == musicKey }?.covers
         val pictures = java.io.File(context.cacheDir, "artwork")
         fun read(file: java.io.File): ByteArray? = runCatching { file.readBytes().takeIf { CoverGuard.longestEdge(it) != null } }.getOrNull()

@@ -246,7 +246,6 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
     BoxWithConstraints(Modifier.fillMaxSize().pageBackdrop(accent)
         .then(dev.coda.android.ui.common.pageSemanticsOf(detail.name))) {
         val pageHeight = maxHeight
-        val safe = pageSafeSides()
         if (wide != null) WideDetailLayout(wide, back, { menus?.album(detail) }, "Album actions", "albumMenu",
             list = list, barShown = surfaceVisible, art = framedCover) {
             LazyColumn(Modifier.fillMaxSize().testTag("albumScreen"), state = list, contentPadding = PaddingValues(start = wide.listStart,

@@ -2,7 +2,7 @@
 <network-security-config>
     <!-- Coda only talks to the server the user enters,
          often over a VPN or the local network, so plain http is allowed. The login
-         page shows an "Unencrypted connection" hint for http addresses. -->
+         page marks http addresses and asks before the first unencrypted sign-in (BP-C-4). -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />

@@ -206,8 +206,7 @@ open class AutoLibraryCallback(
         val run = app.catalogueRuns.value
         return listsLock.withLock {
             listsAt?.takeIf { it.first == session.token && it.second == run }?.third ?: withContext(Dispatchers.IO) {
-                val config = session.client.configuration
-                val store = app.libraryStore(dev.coda.core.cache.TrackCache.serverKey(config.serverUrl, config.username))
+                val store = app.libraryStore(session.accountKey)
                 val records = app.offlineLibrary.value?.cache?.records().orEmpty()
                 CarReloads.phoneLists(dev.coda.core.library.OfflineCatalogue(store), records.mapTo(HashSet()) { it.songId })
             }.also { listsAt = Triple(session.token, run, it) }
@@ -250,8 +249,7 @@ open class AutoLibraryCallback(
 
     /** [completeOnly] only for the car's lists and search; taps, voice and the start chain use every album on the phone. */
     private suspend fun phoneSource(session: Session, completeOnly: Boolean = false) = withContext(Dispatchers.IO) {
-        val config = session.client.configuration
-        val store = app.libraryStore(dev.coda.core.cache.TrackCache.serverKey(config.serverUrl, config.username))
+        val store = app.libraryStore(session.accountKey)
         val records = app.offlineLibrary.value?.cache?.records().orEmpty()
         val covers = app.offlineLibrary.value?.cache?.covers
         // A playlist without a stored cover shows its first song's stored cover (PlaylistCover), as on the phone.

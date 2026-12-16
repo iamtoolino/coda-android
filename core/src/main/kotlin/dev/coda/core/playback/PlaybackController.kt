@@ -161,7 +161,7 @@ class PlaybackController(
         if (sourceResolver.resolve(prepared.entry) !is TrackSource.CachedFile) return
         synchronizeNextItem()
     }
-    /** A song was written to the cache by any downloader ("Load for offline" too): [trackCached] for the successor. */
+    /** A song was written to the cache by any downloader ("Cache queue ahead" too): [trackCached] for the successor. */
     fun cacheChanged() { preparedNext?.let { trackCached(it.entry.songId) } }
     fun retryNow() { recovery.retryNow(nowMs()); publishWaiting() }
     fun probeFailed() { recovery.failed(nowMs()); publishWaiting() }

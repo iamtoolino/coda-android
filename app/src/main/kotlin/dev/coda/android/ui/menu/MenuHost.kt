@@ -397,7 +397,6 @@ private fun ArtistSheet(target: MenuTarget.ArtistTarget, context: Context) {
                 MenuAction.PLAY -> actions.playAlbums(albums, false)
                 MenuAction.BEST_OF -> actions.playAlbums(bestOf, false)
                 MenuAction.NEWEST -> actions.playAlbums(listOfNotNull(projection?.newestRelease), false)
-                MenuAction.SHUFFLE -> actions.playAlbums(albums, true)
                 // Offline: one message once the tracks here are known, with the name and Undo
                 // ("Added to queue: Name · the N songs on this phone", or "Not on this phone"), as the album menu says it.
                 MenuAction.ADD_TO_QUEUE -> if (actions.phoneMode()) actions.enqueueAlbums(albums) { songs ->

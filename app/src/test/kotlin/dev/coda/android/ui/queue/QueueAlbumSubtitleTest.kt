@@ -7,9 +7,9 @@ class QueueAlbumSubtitleTest {
     private fun min(m: Long, s: Long = 0) = (m * 60 + s) * 1000
 
     @Test fun subtitleWithAndWithoutYear() {
-        assertEquals("Artist · 2019 · 53m", albumSubtitle("Artist", 2019, min(53, 25)))
-        assertEquals("Artist · 53m", albumSubtitle("Artist", null, min(53, 25)))
-        assertEquals("Artist · 53m", albumSubtitle("Artist", 0, min(53, 25)))
+        assertEquals("Artist · 2019 · 53m", "Artist" + albumSubtitleTail(2019, min(53, 25)))
+        assertEquals("Artist · 53m", "Artist" + albumSubtitleTail(null, min(53, 25)))
+        assertEquals("Artist · 53m", "Artist" + albumSubtitleTail(0, min(53, 25)))
     }
 
     @Test fun spokenFormIncludesYearAndDuration() {

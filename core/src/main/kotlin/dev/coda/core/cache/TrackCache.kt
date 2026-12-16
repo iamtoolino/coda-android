@@ -1165,7 +1165,7 @@ class TrackCache(
     }
 
     /**
-     * "Load for offline": every target already on the phone gets a fresh Heard once time
+     * "Cache queue ahead" (BP-S-12): every target already on the phone gets a fresh Heard once time
      * (`addedAt = max(addedAt, now)`); missing ones get theirs when they commit. Play dates and counts stay. IO.
      */
     @Synchronized fun renewArrival(songIds: Collection<String>) { if (renewArrivalLocked(songIds)) { revision++; persist() } }
