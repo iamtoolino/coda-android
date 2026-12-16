@@ -92,12 +92,11 @@ internal class LoginMetrics(val dp: Float) {
         if (!rest.noticeTop.isNaN()) fullLift(rest.signInBottom, rest.windowHeight, keyboard, noticeGap(rest, keyboard))
         else (rest.focusedTop - (rest.topInset + topMargin)).coerceIn(0f, fullLift(rest, keyboard))
 
-    /** Space between the status bar and the lifted form: 64 dp lockup, 48 dp when tight (200 % font), 0 = brand fades. */
-    fun lockupHeight(room: Float): Float = when {
-        room >= 120 * dp -> 64 * dp
-        room >= 88 * dp -> 48 * dp
-        else -> 0f
-    }
+    /**
+     * Space between the status bar and the lifted form: 64 dp lockup, down to 40 dp with 12 dp above and below when tight, in
+     * step with the room (a growing keyboard shrinks it without a jump), 0 = brand fades.
+     */
+    fun lockupHeight(room: Float): Float = if (room < 64 * dp) 0f else lerp(40 * dp, 64 * dp, seg(room, 64 * dp, 120 * dp))
 }
 
 /** A graphicsLayer transform with origin (0, 0); mutable so a frame reuses it. */
@@ -111,13 +110,14 @@ internal class LockupOut { val logo = LayerOut(); val word = LayerOut(); val tag
  * shrinks to [lockupH] and docks 20 dp from the left (progress 0–0.8), the wordmark (rest line box at [wordX]/[wordY],
  * [wordH] tall, laid out at [wordFontPx]) shrinks to [lockupFontPx] scaled by lockupH/64 dp, 12 dp right of the logo on
  * the same centre line (0.1–1), the tagline moves with the wordmark and fades (0–0.45). The lockup is centred between
- * [topInset] and [formTop]. Without room ([lockupH] 0) the brand rises a little and fades out instead.
+ * [topInset] and [formTop]. Without room ([lockupH] 0) the brand rises a little and fades out instead. With a [wordW] (the
+ * wordmark's width, laid out) the lockup is centred in the [columnW] wide column instead of docked at its left.
  */
 internal fun lockupInto(
     out: LockupOut, p: Float,
     logoX: Float, logoY: Float, logoW: Float, logoH: Float,
     wordX: Float, wordY: Float, wordH: Float, wordFontPx: Float, lockupFontPx: Float,
-    lockupH: Float, topInset: Float, formTop: Float, dp: Float,
+    lockupH: Float, topInset: Float, formTop: Float, dp: Float, wordW: Float = Float.NaN, columnW: Float = 0f,
 ) {
     if (lockupH <= 0f || logoH <= 0f) {
         val s = lerp(1f, .7f, p)
@@ -131,9 +131,11 @@ internal fun lockupInto(
     val cy = topInset + (formTop - topInset) / 2
     val pl = seg(p, 0f, .8f)
     val pw = seg(p, .1f, 1f)
-    out.logo.set(lerp(0f, 20 * dp - logoX, pl), lerp(0f, cy - lockupH / 2 - logoY, pl), lerp(1f, lockupH / logoH, pl), 1f)
     val wordS1 = (lockupFontPx * lockupH / (64 * dp)) / wordFontPx
-    val wx = 20 * dp + lockupH * (40.8f / 52.4f) + 12 * dp
+    val markW = lockupH * (40.8f / 52.4f) + 12 * dp // the logo and the gap after it
+    val left = if (wordW.isNaN()) 20 * dp else (columnW - markW - wordW * wordS1) / 2
+    out.logo.set(lerp(0f, left - logoX, pl), lerp(0f, cy - lockupH / 2 - logoY, pl), lerp(1f, lockupH / logoH, pl), 1f)
+    val wx = left + markW
     val wy = cy - wordH * wordS1 / 2
     val dx = lerp(0f, wx - wordX, pw)
     val dy = lerp(0f, wy - wordY, pw)
@@ -149,10 +151,10 @@ internal data class Brand(
 )
 internal class Lockup(val logo: LayerT, val word: LayerT, val tagline: LayerT)
 
-internal fun lockupAt(p: Float, b: Brand, lockupH: Float, topInset: Float, formTop: Float, dp: Float): Lockup {
+internal fun lockupAt(p: Float, b: Brand, lockupH: Float, topInset: Float, formTop: Float, dp: Float, wordW: Float = Float.NaN, columnW: Float = 0f): Lockup {
     val out = LockupOut()
     lockupInto(out, p, b.logoX, b.logoY, b.logoW, b.logoH, b.wordX, b.wordY, b.wordH, b.wordFontPx, b.lockupFontPx,
-        lockupH, topInset, formTop, dp)
+        lockupH, topInset, formTop, dp, wordW, columnW)
     fun LayerOut.t() = LayerT(x, y, scale, alpha)
     return Lockup(out.logo.t(), out.word.t(), out.tagline.t())
 }

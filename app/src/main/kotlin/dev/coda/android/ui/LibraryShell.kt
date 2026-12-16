@@ -396,7 +396,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
             if (next) addMediaItems((currentMediaItemIndex + 1).coerceIn(0, mediaItemCount), items) else addMediaItems(items)
         }
     }
-    /** Resume album items carry the album as their continuation (the album page's card and the album ⋮ sheet). */
+    /** Resume album items carry the album as their continuation (the album page's Continue and the album ⋮ sheet). */
     fun resumeItems(album: Album, songs: List<Song>) = songs.map { dev.coda.android.playback.QueueMediaItems.from(it, album, album.id) }
     fun resumeAlbum(album: Album, songs: List<Song>, index: Int) {
         val pick = pickForPlay(songs, index) { it.id } ?: return
@@ -662,7 +662,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                             }
                         }, toggle = { controller?.togglePlayback() },
                         artist = { target -> albumId = null; artistId = target },
-                        resume = homeState.continueListening.firstOrNull { it.album.id == id },
+                        resumeSongId = homeState.continueListening.firstOrNull { it.album.id == id }?.resumeSongId,
                         resumePlay = { index -> state.page?.let { page -> resumeAlbum(page.album, page.songs, index) } })
                     }
                     }

@@ -11,6 +11,8 @@ package dev.coda.android.ui.menu
  */
 enum class MenuAction(val label: String, val tag: String) {
     PLAY("Play", "menuPlay"),
+    // A resumable album's PLAY, told apart from RESUME and the page's Continue.
+    PLAY_FROM_START("Play from start", "menuPlayFromStart"),
     BEST_OF("Play best", "menuBestOf"),
     NEWEST("Play newest", "menuNewest"),
     SHUFFLE("Shuffle", "menuShuffle"),
@@ -54,10 +56,10 @@ object ItemMenus {
     /**
      * Album: no Shuffle, one Prefer offline toggle, no Refresh. A [resumable] album (the sheet
      * decides, from any screen: [dev.coda.android.ui.album.albumResumeIndex]) gets Resume album and Add remaining to queue
-     * as the first group under the buttons; otherwise the sheet is unchanged.
+     * as the first group under the buttons, and its PLAY reads "Play from start"; otherwise the sheet is unchanged.
      */
     fun album(context: AlbumMenuContext = AlbumMenuContext(), resumable: Boolean = false) = MenuSpec(rating = true,
-        buttons = listOf(MenuAction.PLAY, MenuAction.PLAY_NEXT, MenuAction.ADD_TO_QUEUE),
+        buttons = listOf(if (resumable) MenuAction.PLAY_FROM_START else MenuAction.PLAY, MenuAction.PLAY_NEXT, MenuAction.ADD_TO_QUEUE),
         groups = listOf(
             if (resumable) listOf(MenuAction.RESUME, MenuAction.APPEND_REMAINING) else emptyList(),
             listOfNotNull(MenuAction.FAVOURITE, MenuAction.ADD_TO_PLAYLIST, MenuAction.KEEP_OFFLINE.takeIf { KEEP_OFFLINE_IN_MENUS }),

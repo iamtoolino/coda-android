@@ -3,7 +3,7 @@ package dev.coda.android.ui.album
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** One rule for Resume album on the album page card and in the album ⋮ sheet. */
+/** One rule for Resume album on the album page and in the album ⋮ sheet. */
 class AlbumResumeTest {
     private val songs = listOf("s1", "s2", "s3", "s4", "s5")
 
@@ -17,6 +17,8 @@ class AlbumResumeTest {
         assertEquals(-1, albumResumeIndex(songs, "gone", null, null))
         assertEquals(-1, albumResumeIndex(emptyList(), "s5", null, null))
     }
+
+    @Test fun theFirstTrackIsPlainPlay() = assertEquals(-1, albumResumeIndex(songs, "s1", null, null))
 
     @Test fun theAlbumNowPlayingIsNotResumable() {
         assertEquals(-1, albumResumeIndex(songs, "s5", currentMediaId = "song/s2", here = null))

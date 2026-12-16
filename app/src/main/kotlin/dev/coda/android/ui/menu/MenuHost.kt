@@ -112,7 +112,7 @@ class MenuActions(
     val currentMediaId: () -> String? = { null },
     /** The track is on this phone (the cache's index); asked only while [phoneMode]. */
     val onPhone: (String) -> Boolean = { true },
-    /** Resume album: the album from [index], as an album continuation (the album page's card does the same). */
+    /** Resume album: the album from [index], as an album continuation (the album page's Continue does the same). */
     val resumeAlbum: (Album, List<Song>, index: Int) -> Unit = { _, _, _ -> },
     /** Add remaining to queue: appends [songs] (already the phone's, offline) as an album continuation; entry ids for Undo. */
     val appendRemaining: (Album, List<Song>) -> List<String> = { _, _ -> emptyList() },
@@ -296,7 +296,7 @@ private fun AlbumSheet(target: MenuTarget.AlbumTarget, context: Context) {
         rating = { RatingRow(rating, context.colors) { actions.rate(album.id, it) } },
         onAction = { action ->
             when (action) {
-                MenuAction.PLAY -> actions.play(songs, 0)
+                MenuAction.PLAY, MenuAction.PLAY_FROM_START -> actions.play(songs, 0)
                 MenuAction.PLAY_NEXT, MenuAction.ADD_TO_QUEUE -> context.queue(songs, action == MenuAction.PLAY_NEXT, album.name)
                 MenuAction.ADD_TO_PLAYLIST -> context.addToPlaylist(songs.map { it.id })
                 MenuAction.GO_TO_ARTIST -> artistId?.let(actions.openArtist)

@@ -47,6 +47,12 @@
 | BP-U-62 | The playing album isn't shown in Home's Recently Played. Other shelves keep it and mark it. |
 | BP-U-63 | An album that can be resumed shows its progress on its cover in Recently Played. |
 
+## Album page
+
+| ID | Rule |
+|---|---|
+| BP-U-64 | On the page of an album that can be resumed, Play becomes Continue with a ring that shows the progress, and the song it continues with is marked "Continue here". The album menu offers Play from start. While the album plays, the button is Pause. |
+
 ## Now Playing
 
 | ID | Rule |

@@ -47,7 +47,7 @@ class ItemMenusTest {
     /** A resumable album gets Resume album and Add remaining to queue as the first group, under the buttons. */
     @Test fun resumableAlbumHasResumeGroupFirst() {
         val spec = ItemMenus.album(resumable = true)
-        assertEquals(ItemMenus.album().buttons, spec.buttons)
+        assertEquals(listOf(MenuAction.PLAY_FROM_START) + ItemMenus.album().buttons.drop(1), spec.buttons)
         assertEquals(listOf(MenuAction.RESUME, MenuAction.APPEND_REMAINING), spec.groups.first())
         assertEquals(ItemMenus.album().groups, spec.groups.drop(1))
         assertEquals("Resume album", MenuAction.RESUME.label)

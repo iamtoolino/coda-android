@@ -101,7 +101,7 @@ fun HomeScreen(state: HomeState, fetcher: CoverArtFetcher, retry: () -> Unit, re
                     dev.coda.android.ui.theme.AccentTheme(handoffAccent) {
                         HandoffSwipe(visible = state.handoff != null, onDismiss = { hide(queue.handoffIdentity) }) {
                             Card(onClick = { resumeHandoff(queue.handoffIdentity) }, modifier = Modifier
-                                .then(if (shape == WindowShape.PhonePortrait) Modifier.padding(horizontal = 12.dp) else Modifier.padding(start = sides.start, end = sides.end).widthIn(max = 480.dp))
+                                .then(if (shape == WindowShape.PhonePortrait) Modifier.padding(horizontal = 12.dp) else Modifier.padding(start = sides.start, end = sides.end))
                                 .padding(vertical = 8.dp).fillMaxWidth().testTag("handoff").semantics {
                                     customActions = listOf(CustomAccessibilityAction("Not now") { hide(queue.handoffIdentity); true })
                                 },

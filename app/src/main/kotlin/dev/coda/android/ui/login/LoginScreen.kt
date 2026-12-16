@@ -70,6 +70,8 @@ import dev.coda.android.ui.common.kickerStyle
 import dev.coda.android.CodaApp
 import dev.coda.android.R
 import dev.coda.android.session.*
+import dev.coda.android.ui.common.WindowShape
+import dev.coda.android.ui.common.windowShape
 import dev.coda.android.ui.theme.Base
 import dev.coda.android.ui.theme.BackdropGeometry
 import dev.coda.android.ui.theme.CornerGlow
@@ -266,6 +268,9 @@ fun LoginScreen(repository: SessionRepository) {
             if (at.y !in top..(top + geo.formHeight)) focusManager.clearFocus()
         } }) {
         val screenHeight = maxHeight
+        // Wider than a phone in portrait, the page is a narrow column in the middle (BP-U-81): its brand is centred too.
+        val centred = windowShape() != WindowShape.PhonePortrait
+        val brandAlign = if (centred) Alignment.CenterHorizontally else Alignment.Start
         val windowH = with(density) { screenHeight.toPx() }
         CornerGlow(LoginAccent.accent.copy(alpha = .30f), BackdropGeometry(maxWidth, maxHeight))
 
@@ -306,7 +311,7 @@ fun LoginScreen(repository: SessionRepository) {
             var last = -1
             snapshotFlow { scroll.maxValue }.collect { max ->
                 val noticeMoving = noticeVisibility.targetState || !noticeVisibility.isIdle
-                if (last >= 0 && noticeMoving && !motion.keyboardOut && motion.openHeight == 0f) scroll.dispatchRawDelta((max - last).toFloat())
+                if (last >= 0 && noticeMoving && !motion.keyboardOut && !motion.open) scroll.dispatchRawDelta((max - last).toFloat())
                 last = max
             }
         }
@@ -321,7 +326,7 @@ fun LoginScreen(repository: SessionRepository) {
             }
         }
         LaunchedEffect(motion) {
-            snapshotFlow { motion.openHeight to motion.opening }.collect { (h, opening) ->
+            snapshotFlow { motion.tallest to motion.opening }.collect { (h, opening) ->
                 if (h <= 0f) return@collect
                 if (opening) {
                     motion.scrollEnd = motion.openScroll + metrics.overflowLift(restAt(motion.openScroll), h)
@@ -356,7 +361,7 @@ fun LoginScreen(repository: SessionRepository) {
             val s = scroll.value.toFloat()
             val p = max(motion.lockupProgress(), crowdedLockup)
             val serverTop = geo.formTop - s
-            val kb = motion.openHeight
+            val kb = motion.brandHeight()
             val formTop = if (overflow) 0f
                 else serverTop - (if (kb > 0f) metrics.fullLift(geo.formTop + geo.formHeight - s, geo.windowH, kb) else 0f)
             val lockupH = if (overflow) 0f else metrics.lockupHeight(formTop - topInset)
@@ -369,7 +374,7 @@ fun LoginScreen(repository: SessionRepository) {
             val logoX = geo.logoX + geo.logoW * (1 - k) / 2
             val logoY = geo.logoY - s + d
             lockupInto(lockup, p, logoX, logoY, geo.logoW * k, logoH, geo.wordX, geo.wordY - s, geo.wordH,
-                wordFontPx, lockupFontPx, lockupH, topInset, formTop, density.density)
+                wordFontPx, lockupFontPx, lockupH, topInset, formTop, density.density, if (centred) geo.wordW else Float.NaN, geo.columnW)
             if (d > 0f) with(lockup.logo) { set(x + logoX - geo.logoX, y + logoY - (geo.logoY - s), scale * k, alpha) }
             return lockup
         }
@@ -392,7 +397,7 @@ fun LoginScreen(repository: SessionRepository) {
             if (!short) { topGap = 48.dp; return@LaunchedEffect }
             // What the rest column is missing (measured before the page gives way, see geo.shift).
             snapshotFlow { Triple(geo.deficit, motion.keyboardOut, topGap) }.collect { (missing, out, gap) ->
-                if (out || motion.openHeight > 0f) return@collect
+                if (out || motion.open) return@collect
                 val overflowAt48 = with(density) { missing.toDp() } + (48.dp - gap)
                 topGap = (48.dp - overflowAt48).coerceIn(16.dp, 48.dp)
             }
@@ -403,7 +408,8 @@ fun LoginScreen(repository: SessionRepository) {
             // up by what is missing, so Sign in stays put; the brand gives way (brandAt). Never further than keeps
             // Server 16 dp below the status bar; beyond that the page scrolls as before.
             val topRoomPx = topInset + with(density) { 16.dp.toPx() }
-            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(min = screenHeight).layout { measurable, constraints ->
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().onSizeChanged { geo.columnW = it.width.toFloat() }
+                .heightIn(min = screenHeight).layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 val missing = (placeable.height - constraints.minHeight).coerceAtLeast(0)
                 val shift = missing.coerceAtMost((geo.formTopIn - topRoomPx).toInt().coerceAtLeast(0))
@@ -418,13 +424,13 @@ fun LoginScreen(repository: SessionRepository) {
                     .onPlaced { geo.logo(it.positionInParent(), it.size.width, it.size.height) }
                     .graphicsLayer { apply(brandAt()?.logo) })
                 Spacer(Modifier.height(30.dp))
-                Text("Coda", Modifier.padding(horizontal = 20.dp)
-                    .onPlaced { geo.word(it.positionInParent(), it.size.height) }
+                Text("Coda", Modifier.align(brandAlign).padding(horizontal = 20.dp)
+                    .onPlaced { geo.word(it.positionInParent(), it.size.width, it.size.height) }
                     .graphicsLayer { apply(brandAt()?.word) }.testTag("loginWordmark"),
                     style = MaterialTheme.typography.displayMedium.copy(
                         fontSize = 46.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em), color = Text1)
                 Spacer(Modifier.height(8.dp))
-                Text("Your Navidrome library, artwork first.", Modifier.padding(horizontal = 20.dp)
+                Text("Your Navidrome library, artwork first.", Modifier.align(brandAlign).padding(horizontal = 20.dp)
                     .graphicsLayer { apply(brandAt()?.tagline) }.testTag("loginTagline"),
                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 20.sp), color = Text2)
                 Spacer(Modifier.height(24.dp))
@@ -518,7 +524,8 @@ fun LoginScreen(repository: SessionRepository) {
 private class RestGeometry {
     var logoX by mutableFloatStateOf(0f)
     var logoW by mutableFloatStateOf(0f); var logoH by mutableFloatStateOf(0f)
-    var wordX by mutableFloatStateOf(0f); var wordH by mutableFloatStateOf(0f)
+    var wordX by mutableFloatStateOf(0f); var wordW by mutableFloatStateOf(0f); var wordH by mutableFloatStateOf(0f)
+    var columnW by mutableFloatStateOf(0f)
     /** The form's top in the rest column; [formTop] is in scroll-content coordinates (after [shift]). */
     var formTopIn by mutableFloatStateOf(0f); var formHeight by mutableFloatStateOf(0f)
     private var logoYIn by mutableFloatStateOf(0f); private var wordYIn by mutableFloatStateOf(0f)
@@ -542,7 +549,7 @@ private class RestGeometry {
         if (focused == 3) Float.POSITIVE_INFINITY else formTop + fieldTops[focused] - scrollPx,
         if (focused == 3) formTop + noticeTop - scrollPx else Float.NaN)
     fun logo(at: Offset, w: Int, h: Int) { logoX = at.x; logoYIn = at.y; logoW = w.toFloat(); logoH = h.toFloat() }
-    fun word(at: Offset, h: Int) { wordX = at.x; wordYIn = at.y; wordH = h.toFloat() }
+    fun word(at: Offset, w: Int, h: Int) { wordX = at.x; wordYIn = at.y; wordW = w.toFloat(); wordH = h.toFloat() }
     fun form(top: Float, h: Int) { formTopIn = top; formHeight = h.toFloat() }
 }
 
@@ -570,8 +577,14 @@ private fun rememberKeyboardMotion(): KeyboardMotion {
 private class KeyboardMotion(val now: () -> Float, val source: () -> Float, val target: () -> Float) {
     private val jump = Animatable(0f)
     private var jumping by mutableStateOf(false)
-    /** The keyboard's height when it opened from closed (0 once it has fully closed); the lockup uses it (it stays on a resize). */
-    var openHeight by mutableFloatStateOf(0f); private set
+    /** The keyboard's greatest height since it opened from closed (0 once it has fully closed). */
+    var tallest by mutableFloatStateOf(0f); private set
+    val open: Boolean get() = tallest > 0f
+    /**
+     * The height the lockup stands above: it gives way to a keyboard that grows while open (a suggestion or tip bar, the
+     * password keyboard's number row), frame by frame, and stays where it is when the keyboard shrinks again.
+     */
+    fun brandHeight(): Float = if (open) max(tallest, now()) else 0f
     /** The keyboard's current settled height while open (set at opening and when a resize settles); fit and scroll range use it. */
     var height by mutableFloatStateOf(0f); private set
     var opening by mutableStateOf(false); private set
@@ -590,11 +603,10 @@ private class KeyboardMotion(val now: () -> Float, val source: () -> Float, val 
 
     /** The form's lift for this frame (fitting layout): Sign in [gap] above the keyboard, by progress; 1:1 on a resize. */
     fun lift(metrics: LoginMetrics, signInBottom: Float, windowHeight: Float): Float {
-        if (jumping) return jump.value * metrics.fullLift(signInBottom, windowHeight, openHeight)
+        if (jumping) return jump.value * metrics.fullLift(signInBottom, windowHeight, height)
         val src = source(); val tgt = target(); val n = now()
         if (imeResizing(src, tgt)) return metrics.fullLift(signInBottom, windowHeight, n)
-        val full = max(src, tgt)
-        return imeProgress(n, src, tgt) * metrics.fullLift(signInBottom, windowHeight, if (full > 0f) full else openHeight)
+        return imeProgress(n, src, tgt) * metrics.fullLift(signInBottom, windowHeight, max(src, tgt))
     }
 
     suspend fun run() {
@@ -604,9 +616,9 @@ private class KeyboardMotion(val now: () -> Float, val source: () -> Float, val 
         snapshotFlow { ImeFrame(now(), source(), target()) }.collectLatest { f ->
             if (f.full > 0f && wasClosed) {
                 openScroll = scrollValue(); scrollEnd = openScroll // the real end follows from the layout (screen effect)
-                openHeight = f.full; height = f.full; wasClosed = false
+                tallest = f.full; height = f.full; wasClosed = false
             }
-            if (!f.animating && f.now > 0f) height = f.now // a resize (or a jump) has settled
+            if (!f.animating && f.now > 0f) { height = f.now; tallest = max(tallest, f.now) } // a resize (or a jump) has settled
             if (f.now == 0f && !f.animating) wasClosed = true
             val keyboardTarget = if (f.animating) f.target else f.now
             if (keyboardTarget > 0f && lastTarget == 0f) opening = true
@@ -621,7 +633,7 @@ private class KeyboardMotion(val now: () -> Float, val source: () -> Float, val 
                 jump.animateTo(p, tween(250, easing = LoginStandard))
             }
             jumping = false
-            if (f.now == 0f && !f.animating) { openHeight = 0f; height = 0f; opening = false } // fully closed: the session ends
+            if (f.now == 0f && !f.animating) { tallest = 0f; height = 0f; opening = false } // fully closed: the session ends
         }
     }
 }

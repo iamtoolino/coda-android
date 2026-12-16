@@ -18,11 +18,12 @@ class LoginMotionTest {
         assertEquals(0f, m.fullLift(rest800, 0f), eps) // closed: nothing lifts
     }
 
-    @Test fun lockupSizeSteps() {
+    @Test fun lockupShrinksWithTheRoom() {
         val room = 436f - 236f - 24f
         assertEquals(64f, m.lockupHeight(room), eps)
-        assertEquals(48f, m.lockupHeight(100f), eps)
-        assertEquals(0f, m.lockupHeight(87f), eps)
+        assertEquals(52f, m.lockupHeight(92f), eps)
+        assertEquals(40f, m.lockupHeight(64f), eps)
+        assertEquals(0f, m.lockupHeight(63f), eps)
     }
 
     @Test fun shortPhoneFitsButHasNoRoomForTheLockup() {
@@ -109,6 +110,14 @@ class LoginMotionTest {
         // Rest frame is untouched.
         val r = lockupAt(0f, b, 64f, 24f, formTop, 1f)
         assertEquals(LayerT(), r.logo); assertEquals(LayerT(), r.word); assertEquals(1f, r.tagline.alpha, eps)
+    }
+
+    /** In a wide window the lockup is centred in the column: as much space left of the logo as right of the wordmark (BP-U-81). */
+    @Test fun wideLockupIsCentred() {
+        val b = Brand(168f, 72f, 143f, 184f, 187f, 286f, 48f, 46f, 36f)
+        val l = lockupAt(1f, b, 64f, 24f, 200f, 1f, wordW = 106f, columnW = 480f)
+        val left = b.logoX + l.logo.x
+        assertEquals(left, 480f - (b.wordX + l.word.x + 106f * l.word.scale), eps)
     }
 
     @Test fun motionTableRanges() {

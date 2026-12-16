@@ -5,7 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +26,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -41,8 +41,7 @@ import dev.coda.android.ui.theme.pageBackdrop
 import dev.coda.core.library.AlbumRow
 import dev.coda.core.library.AlbumSections
 import dev.coda.core.subsonic.Album
-import dev.coda.core.subsonic.Song
-import dev.coda.core.sync.AlbumResumeItem
+import dev.coda.core.sync.resumeProgress
 import dev.coda.android.ui.common.*
 import kotlinx.coroutines.launch
 
@@ -62,7 +61,8 @@ internal fun albumCoverPending(coverArt: String?, state: AlbumState) = coverArt 
 fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accent: AccentState,
     currentId: String?, playing: Boolean, ready: Boolean, back: () -> Unit, retry: () -> Unit, play: (Int) -> Unit, toggle: () -> Unit,
     artist: (String) -> Unit = {},
-    resume: AlbumResumeItem? = null, resumePlay: (Int) -> Unit = {},
+    /** The song the album continues with, if it was left unfinished, and Continue from that song's index. */
+    resumeSongId: String? = null, resumePlay: (Int) -> Unit = {},
     ) {
     val detail = state.page?.album ?: album
     val songs = state.page?.songs.orEmpty()
@@ -71,12 +71,20 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
     val artistTarget = detail.artistId ?: detail.artists?.firstOrNull()?.id
     val onPhone = dev.coda.android.ui.offline.LocalOnPhone.current
     // Offline, Resume album is offered only when the track it resumes is on the phone (one rule with the ⋮ sheet).
-    val resumeIndex = albumResumeIndex(songs.map { it.id }, resume?.resumeSongId, currentId, onPhone?.let { it::has })
+    val resumeIndex = albumResumeIndex(songs.map { it.id }, resumeSongId, currentId, onPhone?.let { it::has })
+    val button = when {
+        ownsPlayback && playing -> AlbumButton.PAUSE
+        resumeIndex >= 0 -> AlbumButton.CONTINUE
+        else -> AlbumButton.PLAY
+    }
+    val resumeFraction = remember(songs, resumeSongId) { resumeSongId?.let { resumeProgress(songs, it) }?.fraction ?: 0f }
+    val continueLabel = songs.getOrNull(resumeIndex)?.let { "Continue album, song ${resumeIndex + 1}, ${it.title}" }.orEmpty()
+    val onButton = { if (ownsPlayback) toggle() else if (button == AlbumButton.CONTINUE) resumePlay(resumeIndex) else play(0) }
     val menus = dev.coda.android.ui.menu.LocalItemMenus.current
     val notice = dev.coda.android.ui.offline.LocalPhoneNotice.current
     // The way back's cross-fade keeps the same row in view.
-    // By key, as the Albums grid, since the Resume row and the tracks here differ by side.
-    val list = dev.coda.android.ui.offline.rememberAnchoredListState { key -> albumListIndex(rows, resumeIndex >= 0, key) }
+    // By key, as the Albums grid, since the tracks here differ by side.
+    val list = dev.coda.android.ui.offline.rememberAnchoredListState { key -> albumListIndex(rows, key) }
     val scope = rememberCoroutineScope()
     // Publish the sleeve and play button, so Now Playing can open and close in place over this page.
     val stage = dev.coda.android.ui.player.LocalAlbumStage.current
@@ -159,19 +167,14 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
         }
     }
     @Composable fun PlayButton(modifier: Modifier) {
-        FilledIconButton(onClick = { if (ownsPlayback) toggle() else play(0) },
-            enabled = actionsEnabled, shape = RoundedCornerShape(if (ownsPlayback && playing) 22.dp else 32.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent.fill, contentColor = accent.onFill),
+        AlbumPlayButton(button, resumeFraction, continueLabel, accent, actionsEnabled, onButton, big = true,
             modifier = modifier
                 // Hidden while Now Playing's play button stands in for it (in place).
                 .graphicsLayer { alpha = if (stage?.covers(stagePage) == true) 0f else 1f }
-                .shadow(12.dp, RoundedCornerShape(if (ownsPlayback && playing) 22.dp else 32.dp)).size(64.dp)
+                .shadow(12.dp, albumButtonShape(button, big = true)).size(64.dp)
                 .onPlaced { space.part("play", it) { top, bottom -> playTop = top; playBottom = bottom } }
                 .onGloballyPositioned { stagePage.play = rootRect(it) }
-                .testTag("playAlbum").semantics { playFillArgb = accent.fill.toArgb(); traversalIndex = 2f }.then(if (playCovered) HideFromTalkBack else Modifier)) {
-            Icon(if (ownsPlayback && playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                if (ownsPlayback && playing) "Pause album" else "Play album", Modifier.size(30.dp))
-        }
+                .testTag("playAlbum").semantics { playFillArgb = accent.fill.toArgb(); traversalIndex = 2f }.then(if (playCovered) HideFromTalkBack else Modifier))
     }
     /** The pinned bar's title and Play, over its surface. */
     @Composable fun PinnedRow(modifier: Modifier) {
@@ -185,14 +188,8 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
                 if (playAlpha > 0f) Box(Modifier.size(48.dp).graphicsLayer { alpha = playAlpha }
                     .then(if (playVisible) Modifier else Modifier.clearAndSetSemantics { }), contentAlignment = Alignment.Center) {
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                        FilledIconButton(onClick = { if (ownsPlayback) toggle() else play(0) },
-                            enabled = actionsEnabled && playVisible,
-                            shape = RoundedCornerShape(if (ownsPlayback && playing) 14.dp else 20.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent.fill, contentColor = accent.onFill),
-                            modifier = Modifier.size(40.dp).testTag("pinnedPlayAlbum")) {
-                            Icon(if (ownsPlayback && playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                if (ownsPlayback && playing) "Pause album" else "Play album", Modifier.size(24.dp))
-                        }
+                        AlbumPlayButton(button, resumeFraction, continueLabel, accent, actionsEnabled && playVisible, onButton, big = false,
+                            modifier = Modifier.size(40.dp).testTag("pinnedPlayAlbum"))
                     }
                 }
             }
@@ -200,9 +197,6 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
     }
     // Everything after the header, the same rows in every layout.
     val songRows: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
-        if (resumeIndex >= 0) item(key = "resume") {
-            ResumeRow(resumeIndex, songs, accent, ready) { resumePlay(resumeIndex) }
-        }
         if (state.failed && state.page == null) item {
             dev.coda.android.ui.offline.CantLoadBlock("Couldn't load songs", "Check your connection and try again.", retry)
         }
@@ -220,9 +214,11 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
             val current = currentId == "song/${song.id}"
             // Offline, a track not on the phone is dimmed only; a tap says why instead of playing.
             val missing = onPhone != null && !onPhone.has(song.id)
+            val continues = index == resumeIndex
             Row(Modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .background(if (current) Color.White.copy(alpha = .07f) else Color.Transparent)
-                .combinedClickable(enabled = ready || missing, onClickLabel = "Play", onClick = { if (missing) notice(dev.coda.android.ui.offline.NOT_ON_PHONE) else play(index) },
+                .combinedClickable(enabled = ready || missing, onClickLabel = if (continues) "Continue" else "Play",
+                    onClick = { if (missing) notice(dev.coda.android.ui.offline.NOT_ON_PHONE) else if (continues) resumePlay(index) else play(index) },
                     onLongClick = { menus?.track(song, dev.coda.android.ui.menu.TrackMenuContext(onAlbumPage = true)) },
                     onLongClickLabel = "Song actions").heightIn(min = 48.dp).padding(vertical = 8.dp, horizontal = 12.dp)
                 .then(if (missing) Modifier.alpha(dev.coda.android.ui.offline.MISSING_ALPHA).semantics { stateDescription = dev.coda.android.ui.offline.NOT_ON_PHONE } else Modifier)
@@ -234,6 +230,8 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text(song.title, fontSize = 15.sp, lineHeight = 19.sp, color = if (current) accent.text else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // The bookmark holds the song, not a place in it, so the row has no time to show.
+                    if (continues) Text("Continue here", fontSize = 12.5.sp, lineHeight = 16.sp, color = accent.text, maxLines = 1)
                     if (song.artistName != detail.artistName) Text(song.artistName, fontSize = 12.5.sp, lineHeight = 16.sp, color = Text2,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -319,32 +317,44 @@ internal fun albumRowKey(row: AlbumRow): Any = when (row) { is AlbumRow.Disc -> 
 
 /**
  * This album list's index of a [key] seen on the other side of the phone/live cross-fade ([ScrollAnchor]).
- * The Resume row comes and goes and the phone may have fewer tracks, so a row keeps its place by key, not index.
- * The list: the header, Resume ([resume]), then [rows]. Null: not in this list.
+ * The phone may have fewer tracks, so a row keeps its place by key, not index. The list: the header, then [rows]. Null: not in
+ * this list.
  */
-internal fun albumListIndex(rows: List<AlbumRow>, resume: Boolean, key: Any): Int? = when (key) {
+internal fun albumListIndex(rows: List<AlbumRow>, key: Any): Int? = when (key) {
     "header" -> 0
-    "resume" -> 1.takeIf { resume }
-    else -> rows.indexOfFirst { albumRowKey(it) == key }.takeIf { it >= 0 }
-        ?.let { 1 + (if (resume) 1 else 0) + it }
+    else -> rows.indexOfFirst { albumRowKey(it) == key }.takeIf { it >= 0 }?.let { 1 + it }
 }
 
-/** The accent resume card (one tap that resumes; Add remaining to queue is in the page's ⋮). */
+/** The album's one button, in one footprint for every state (BP-U-64). */
+private enum class AlbumButton { PLAY, CONTINUE, PAUSE }
+
+/**
+ * Play (circle), Continue (circle, a smaller play glyph inside a ring filled to [fraction]) or Pause (squircle): [big] the
+ * header's 64 dp, else the pinned bar's 40 dp copy. The ring is decorative; [continueLabel] says where Continue starts.
+ */
 @Composable
-private fun ResumeRow(index: Int, songs: List<Song>, accent: AccentState, ready: Boolean, resume: () -> Unit) {
-    val song = songs[index]
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-        .background(accent.container).testTag("albumResume")
-        .clickable(enabled = ready, role = Role.Button, onClick = resume)
-        .semantics { contentDescription = "Resume whole album from song ${index + 1}, ${song.title}" }
-        .heightIn(min = 64.dp).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.History, null, tint = accent.text)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text("Resume album", fontWeight = FontWeight.SemiBold)
-            Text("Song ${index + 1} · ${song.title}", color = Text2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun AlbumPlayButton(button: AlbumButton, fraction: Float, continueLabel: String, accent: AccentState, enabled: Boolean,
+    act: () -> Unit, big: Boolean, modifier: Modifier) {
+    val continues = button == AlbumButton.CONTINUE
+    FilledIconButton(onClick = act, enabled = enabled, shape = albumButtonShape(button, big),
+        colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent.fill, contentColor = accent.onFill),
+        modifier = modifier.then(if (continues && enabled) Modifier.semantics { onClick(label = "Continue") { act(); true } } else Modifier)) {
+        Box(contentAlignment = Alignment.Center) {
+            if (continues) {
+                // The ring's centre line sits 6 dp (pinned 5) inside the button's edge; the indicator's size includes its stroke.
+                val stroke = if (big) 3.dp else 2.5.dp
+                CircularProgressIndicator({ fraction }, Modifier.size((if (big) 52.dp else 30.dp) + stroke).clearAndSetSemantics { },
+                    color = accent.onFill, strokeWidth = stroke, trackColor = accent.onFill.copy(alpha = .3f), strokeCap = StrokeCap.Round, gapSize = 0.dp)
+            }
+            Icon(if (button == AlbumButton.PAUSE) Icons.Default.Pause else Icons.Default.PlayArrow,
+                when (button) { AlbumButton.PAUSE -> "Pause album"; AlbumButton.CONTINUE -> continueLabel; AlbumButton.PLAY -> "Play album" },
+                Modifier.size(if (big) (if (continues) 26.dp else 30.dp) else (if (continues) 20.dp else 24.dp)))
         }
     }
 }
+
+private fun albumButtonShape(button: AlbumButton, big: Boolean) =
+    RoundedCornerShape(if (button == AlbumButton.PAUSE) (if (big) 22.dp else 14.dp) else if (big) 32.dp else 20.dp)
 
 /** A 12 sp caps heading with a disc icon ("DISC 1 · 7 SONGS · 43M"), 14 dp above, plus the disc's own title. */
 @Composable

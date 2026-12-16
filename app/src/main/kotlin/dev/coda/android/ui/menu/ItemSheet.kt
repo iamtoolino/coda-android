@@ -47,7 +47,7 @@ data class MenuColors(val fill: Color, val onFill: Color, val text: Color)
 
 /** The same icon for an action everywhere. */
 internal fun MenuAction.icon(): ImageVector = when (this) {
-    MenuAction.PLAY -> Icons.Filled.PlayArrow
+    MenuAction.PLAY, MenuAction.PLAY_FROM_START -> Icons.Filled.PlayArrow
     MenuAction.BEST_OF -> Icons.Outlined.StarOutline
     MenuAction.NEWEST -> Icons.Outlined.NewReleases
     MenuAction.SHUFFLE -> Icons.Filled.Shuffle
