@@ -341,6 +341,9 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         albumId = id; playlistId = null; settingsOpen = false
         if (!keepArtist) artistId = null
     }
+    /** Opens an artist or a playlist page over whatever shows, Settings included (from Now Playing, the queue or a menu). */
+    fun openArtist(id: String) { artistId = id; albumId = null; playlistId = null; settingsOpen = false }
+    fun openPlaylist(id: String) { playlistId = id; albumId = null; artistId = null; settingsOpen = false }
     // Back on a non-Home tab's root goes to Home; only Back on Home leaves the app. The handler is enabled only
     // on a tab root (no page and no settings open), so it never depends on being declared before the page handlers below: the
     // last enabled handler wins, and a handler added later (or always composed) cannot be shadowed by this one. Search, queue,
@@ -468,7 +471,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         playAlbums = { albums, shuffle -> prepareAlbums(albums) { playSongs(if (shuffle) it.shuffled() else it) } },
         enqueueAlbums = { albums, then -> prepareAlbums(albums) { songs -> if (then != null) then(songs) else enqueueSongs(songs, false) } },
         openAlbum = { album -> openAlbum(album.id, album.artworkId, coverKnown = album.coverArt != null) },
-        openArtist = { id -> artistId = id; albumId = null; playlistId = null; settingsOpen = false },
+        openArtist = { openArtist(it) },
         rate = { id, value -> actions.rate(id, value) },
         ratingRefused = actions.refused,
         favourites = AlbumFavourites({ album -> favouritesNow.value.has(album) }, favourites::set, { favouritesNow.value.listed }, favourites.refused, ::phoneActionsNow),
@@ -491,7 +494,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         dev.coda.android.ui.offline.LocalPhoneShown provides phoneShown,
         dev.coda.android.ui.menu.LocalItemMenus provides menus,
         dev.coda.android.ui.theme.LocalAccentResolver provides app.accents,
-        LocalOpenPlaylist provides { id -> playlistId = id; albumId = null; artistId = null },
+        LocalOpenPlaylist provides { openPlaylist(it) },
         // The queue and Now Playing know the album id only; a page seen before keeps its colour (AccentResolver).
         LocalOpenAlbum provides { id -> openAlbum(id, null, coverKnown = false); inPlaceKey = ShellScreen.AlbumPage(tab, id).key },
         LocalOpenTrackArtist provides { album, song ->
@@ -500,10 +503,10 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                 val page = trackAlbumPage(album)
                 val track = page?.songs?.firstOrNull { it.id == song }
                 val target = track?.artistId ?: track?.artists?.firstOrNull()?.id ?: page?.album?.artistId ?: page?.album?.artists?.firstOrNull()?.id
-                if (target != null) { artistId = target; albumId = null; playlistId = null; settingsOpen = false }
+                if (target != null) openArtist(target)
             }
         },
-        dev.coda.android.ui.library.LocalOpenArtist provides { id -> artistId = id; albumId = null; playlistId = null; settingsOpen = false },
+        dev.coda.android.ui.library.LocalOpenArtist provides { openArtist(it) },
         dev.coda.android.ui.library.LocalTrackArtists provides { album, song ->
             trackAlbumPage(album)?.songs?.firstOrNull { it.id == song }?.artists.orEmpty()
         }) {
@@ -712,7 +715,8 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                 val phoneAlbums by produceState<CollectionState?>(null, fromPhone, phoneLibrary.revision, albumSort) {
                     if (fromPhone) phoneLibrary.albums(albumSort.type, albumSort.sections)?.let { value = it }
                 }
-                dev.coda.android.ui.offline.PhoneOrLive(fromPhone, phoneAlbums, albumsState, phoneLibrary.onPhone,
+                // As on Playlists: until the saved sort is read only the backdrop shows, so the default sort never flashes.
+                if (albumSortName != null) dev.coda.android.ui.offline.PhoneOrLive(fromPhone, phoneAlbums, albumsState, phoneLibrary.onPhone,
                     albumsState.loading || albumsState.loadingMore, albumsState.failed || albumsState.moreFailed) { shown ->
                     val phone = shown !== albumsState
                     Refreshable(shown.loading, reload) {
@@ -794,7 +798,8 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                     Unit
                 }
                 // Offline, Home from the phone (shelves on the catalogue, no handoff offer); back online it stays until the live shelves are in.
-                val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, homeState.answers, { homeState.loading }, { home.refresh() })
+                val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, homeState.answers, { homeState.loading },
+                    { home.refresh(); favourites.load(refresh = true) })
                 val liveHome = remember(homeState, handoffOffer, favouritesState, playingAlbumId) {
                     homeState.copy(handoff = handoffOffer, favourites = favouritesState.albums.orEmpty(), playingAlbumId = playingAlbumId) }
                 val phoneHome = remember(fromPhone, liveHome, phoneLibrary.revision) { if (fromPhone) phoneLibrary.home(liveHome) else null }
@@ -837,6 +842,8 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                 // again and checked (a removal while away, the 24 h suppression over). Leaving the front cancels a snackbar
                 // still queued behind another, and nothing is marked delivered until the snackbar is really on screen.
                 lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                    // Now Playing covers the shell's snackbar: the notice waits until it closes, so it is seen before it counts as delivered.
+                    androidx.compose.runtime.snapshotFlow { playerOpen.value }.first { !it }
                     val notice = library.removedForSpace.value?.takeIf { it.snackbarDue(System.currentTimeMillis()) } ?: return@repeatOnLifecycle
                     val count = notice.titles.size
                     val message = "Removed $count ${if (count == 1) "album" else "albums"} you preferred offline to keep " +
@@ -851,8 +858,8 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                     if (result == SnackbarResult.ActionPerformed) { storageRequested = true; settingsOpen = true }
                 }
             }
-            if (preparing) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth())
-            if (preparationFailed) Surface(Modifier.align(Alignment.BottomCenter)) { Text("Couldn't prepare playback", Modifier.padding(16.dp)) }
+            if (preparing) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).statusBarsPadding().fillMaxWidth())
+            if (preparationFailed) Surface(Modifier.align(Alignment.BottomCenter).aboveDock()) { Text("Couldn't prepare playback", Modifier.padding(16.dp)) }
         }
         }
         Box(Modifier.align(Alignment.BottomCenter).aboveDock()) { banner() }

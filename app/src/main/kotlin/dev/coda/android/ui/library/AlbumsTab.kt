@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,9 +100,10 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
     val headers = remember(sections) { IntArray(sections.size) { sections[it].start + it } }
     val line = { statusPx + header.bottomPx.coerceAtLeast(0f) - with(density) { 4.dp.toPx() } }
     val pinned = remember(headers, statusPx) { derivedStateOf { pinnedSection(headers, grid.visibleItems(), line()) } }
-    // Chip change: the grid crossfades in 150 ms from the top.
+    // Chip change: the grid crossfades in 150 ms from the top. Saved with the grid's position, so a sort chosen elsewhere
+    // (a Home shelf's heading, BP-U-60) while the tab was away also starts at the top.
     val fade = remember { Animatable(1f) }
-    var shownSort by remember { mutableStateOf(sort) }
+    var shownSort by rememberSaveable { mutableStateOf(sort) }
     var toTop by remember { mutableStateOf(false) }
     LaunchedEffect(sort) {
         if (shownSort != sort) { shownSort = sort; toTop = true; fade.snapTo(0f); grid.scrollToItem(0); header.show(); fade.animateTo(1f, tween(150)) }

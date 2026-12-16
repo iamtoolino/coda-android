@@ -111,7 +111,7 @@ internal data class Pending(val policy: CachePolicy, val first: CachePlanner.Pla
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MusicStorageScreen(back: () -> Unit) {
-    BackHandler(onBack = back)
+    dev.coda.android.ui.shell.PageBackHandler(onBack = back)
     val app = LocalContext.current.applicationContext as CodaApp
     val host by app.offlineLibrary.collectAsState()
     val saved by app.cacheSettings.policy.collectAsState()

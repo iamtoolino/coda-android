@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.*
 import dev.coda.android.artwork.*
 import dev.coda.core.subsonic.*
 import dev.coda.android.ui.common.*
-import dev.coda.android.ui.shell.aboveDock
 import dev.coda.core.library.CollectionLength
 import androidx.compose.material.icons.filled.LibraryMusic
 
@@ -142,7 +141,8 @@ fun HomeScreen(state: HomeState, fetcher: CoverArtFetcher, retry: () -> Unit, re
             else StateBlock(Icons.Default.LibraryMusic, "Your library is empty", "Navidrome hasn't indexed any albums yet.")
         }
     }
-    dev.coda.android.ui.common.CodaSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).aboveDock())
+    // The box already keeps to the safe sides: only the dock's height (not aboveDock, which would add the sides again).
+    dev.coda.android.ui.common.CodaSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = dev.coda.android.ui.shell.LocalDockPadding.current))
     }
 }
 
