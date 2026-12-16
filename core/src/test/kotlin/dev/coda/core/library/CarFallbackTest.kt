@@ -107,6 +107,13 @@ class CarFallbackTest {
         assertTrue(CarFallback.LIVE_TIMEOUT_MS < 30_000)
     }
 
+    /** BP-U-42: Home's Favourites pages through the bounded call too. */
+    @Test fun aServerThatHangsOnFavouritesFallsBackWithinTheBound() = runTest {
+        val bounded = CarFallback.bounded(SlowServer(pageMs = null))
+        assertEquals("phone", CarFallback.serve(false, live = { bounded.favourites(); "live" }, phone = { "phone" }))
+        assertEquals(CarFallback.LIVE_TIMEOUT_MS, currentTime)
+    }
+
     @Test fun aSlowButAnsweringServerFillsThePagedAlbumIndex() = runTest {
         // The bound is per call. Three 4 s pages (12 s in all) stay live and the index is kept.
         val server = SlowServer(pageMs = 4_000)

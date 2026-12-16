@@ -106,6 +106,8 @@ object CarFallback {
     /** [source] with each call bounded by [timeoutMs]; a call past it throws [NoAnswer]. */
     fun bounded(source: TreeSource, timeoutMs: Long = LIVE_TIMEOUT_MS): TreeSource = object : TreeSource by source {
         override suspend fun getAlbumList2(size: Int, offset: Int, type: AlbumListType) = within(timeoutMs) { source.getAlbumList2(size, offset, type) }
+        // Delegation would hand the default to [source], whose pages are unbounded: page through the bounded call instead.
+        override suspend fun favourites() = allFavourites { size, offset -> getAlbumList2(size, offset, AlbumListType.FAVOURITES) }
         override suspend fun getArtists() = within(timeoutMs) { source.getArtists() }
         override suspend fun getArtist(id: String) = within(timeoutMs) { source.getArtist(id) }
         override suspend fun getAlbum(id: String) = within(timeoutMs) { source.getAlbum(id) }
