@@ -368,6 +368,18 @@ val LocalOfflineViews = compositionLocalOf<OfflineViewsState?> { null }
  */
 val OfflineLineHeight: Dp = 28.dp
 
+/** Above this font scale the message and the offer's action stand on lines of their own (BP-U-22). */
+private const val StackAbove = 1.3f
+
+/**
+ * The room the line takes above the dock in a large window, where its texts don't wrap, with its 2 dp air: a fixed cover
+ * keeps it free whether or not the line shows, so the cover never changes size when the line comes and goes.
+ */
+@Composable
+fun offlineLineReserve(): Dp = with(LocalDensity.current) {
+    maxOf(OfflineLineHeight, 16.sp.toDp() * (if (fontScale > StackAbove) 2 else 1) + 8.dp) + 2.dp
+}
+
 private val LineSurface = Color(0xD116191D)
 private val LineHair = Color.White.copy(alpha = .06f)
 private val Text1 = Color(0xFFF1F1EE)
@@ -388,7 +400,7 @@ fun OfflineLine(kind: OfflineLineKind, onChoose: () -> Unit, modifier: Modifier 
     onHeight: (Dp) -> Unit = {}) {
     val density = LocalDensity.current
     // At large font sizes the message and the offer's action stand on lines of their own and may wrap (BP-U-22).
-    val stacked = density.fontScale > 1.3f
+    val stacked = density.fontScale > StackAbove
     // The exit animation keeps showing the last text.
     var shown by remember { mutableStateOf(kind) }
     if (kind != OfflineLineKind.NONE) shown = kind

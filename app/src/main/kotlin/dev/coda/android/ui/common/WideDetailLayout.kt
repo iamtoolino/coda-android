@@ -87,9 +87,10 @@ internal data class WideDetail(
 /**
  * The [WideDetail] of a [shape] window [width] wide, with the status bar down to [statusTop], the safe area's bottom edge at
  * [safeBottom] and its content between [sides]; null in phone portrait. Beside the list the cover is as tall as fits, so
- * neither a system bar nor the dock ([rail] false on a phone) cuts it off, and it never takes more than half of the room.
+ * neither a system bar nor the dock ([rail] false on a phone) cuts it off, nor in large landscape the offline line above the
+ * dock ([line], its reserve), and it never takes more than half of the room.
  */
-internal fun wideDetail(shape: WindowShape, width: Dp, statusTop: Dp, safeBottom: Dp, sides: PageSides, rail: Boolean): WideDetail? {
+internal fun wideDetail(shape: WindowShape, width: Dp, statusTop: Dp, safeBottom: Dp, sides: PageSides, rail: Boolean, line: Dp): WideDetail? {
     val (largest, gap) = when (shape) {
         WindowShape.PhonePortrait -> return null
         WindowShape.PhoneLandscape -> 300.dp to 32.dp
@@ -100,8 +101,8 @@ internal fun wideDetail(shape: WindowShape, width: Dp, statusTop: Dp, safeBottom
     val fitsHeight = when (shape) {
         WindowShape.TabletPortrait -> largest
         WindowShape.PhoneLandscape -> safeBottom - top - 16.dp - if (rail) 0.dp else FoldedDock
-        // The dock folds only while the list scrolls, so the cover stays clear of it open.
-        else -> safeBottom - top - 16.dp - OpenDock
+        // The dock folds only while the list scrolls, so the cover stays clear of it open, and of the offline line above it.
+        else -> safeBottom - top - 16.dp - OpenDock - line
     }
     val fitsWidth = (width - sides.start - sides.end - gap) / 2
     return WideDetail(shape, minOf(largest, fitsHeight, fitsWidth).coerceAtLeast(0.dp), top, sides.start, sides.end, gap)
@@ -111,7 +112,8 @@ internal fun wideDetail(shape: WindowShape, width: Dp, statusTop: Dp, safeBottom
 @Composable
 internal fun wideDetail(): WideDetail? {
     val size = LocalWindowInfo.current.containerDpSize
-    return wideDetail(windowShape(size.width, size.height), size.width, statusBarTop(), size.height - systemBottom(), pageContentSides(), LocalRail.current)
+    return wideDetail(windowShape(size.width, size.height), size.width, statusBarTop(), size.height - systemBottom(), pageContentSides(), LocalRail.current,
+        dev.coda.android.ui.offline.offlineLineReserve())
 }
 
 /**

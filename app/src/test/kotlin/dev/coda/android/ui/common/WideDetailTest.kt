@@ -2,13 +2,15 @@ package dev.coda.android.ui.common
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.coda.android.ui.offline.OfflineLineHeight
 import org.junit.Assert.*
 import org.junit.Test
 
 /** Album, playlist and artist pages wider than phone portrait (BP-U-81, BP-U-82). */
 class WideDetailTest {
-    private fun wide(width: Dp, height: Dp, status: Dp = 24.dp, bottom: Dp = 24.dp, system: PageSides = PageSides(0.dp, 0.dp), rail: Boolean = false) =
-        windowShape(width, height).let { wideDetail(it, width, status, height - bottom, pageSides(system, rail) + pageMargins(it, rail), rail) }
+    private fun wide(width: Dp, height: Dp, status: Dp = 24.dp, bottom: Dp = 24.dp, system: PageSides = PageSides(0.dp, 0.dp), rail: Boolean = false,
+        line: Dp = OfflineLineHeight + 2.dp) =
+        windowShape(width, height).let { wideDetail(it, width, status, height - bottom, pageSides(system, rail) + pageMargins(it, rail), rail, line) }
 
     @Test fun phonePortraitHasItsOwnPage() {
         assertNull(wide(412.dp, 915.dp))
@@ -30,14 +32,18 @@ class WideDetailTest {
         assertEquals("a 52 dp status bar", 272.dp, wide(915.dp, 412.dp, status = 52.dp, rail = true)!!.art)
         assertEquals("a button bar below", 276.dp, wide(915.dp, 412.dp, bottom = 48.dp, rail = true)!!.art)
         assertEquals(248.dp, wide(800.dp, 360.dp, rail = true)!!.art)
-        assertEquals("a window split over the height", 246.dp, wide(1000.dp, 490.dp)!!.art)
+        assertEquals("a window split over the height", 216.dp, wide(1000.dp, 490.dp)!!.art)
     }
 
-    /** In a short large landscape window the open dock (116 dp with its margin) stands under the cover, not over it. */
+    /** In a short large landscape window the open dock (116 dp with its margin) and the offline line above it stand under the cover, not over it. */
     @Test fun theOpenDockDoesNotCoverThePictureInLargeLandscape() = wide(1000.dp, 490.dp)!!.run {
         assertEquals(WindowShape.TabletLandscape, shape)
-        assertTrue(top + art + 16.dp <= 466.dp - 116.dp)
+        assertTrue(top + art + 16.dp <= 466.dp - 116.dp - (OfflineLineHeight + 2.dp))
     }
+
+    /** At large font sizes the line's reserve grows, and the cover gives way to it (BP-U-22). */
+    @Test fun aTallerOfflineLineShrinksTheCover() =
+        assertEquals(66.dp, wide(1000.dp, 490.dp)!!.art - wide(1000.dp, 490.dp, line = 96.dp)!!.art)
 
     /** Without room for the rail the folded dock stands under the cover. */
     @Test fun theDockDoesNotCoverThePicture() = wide(800.dp, 360.dp, status = 52.dp)!!.run {
