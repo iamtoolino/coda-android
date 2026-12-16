@@ -517,9 +517,10 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
     val dockStack = if (rail != null) navBottom else dev.coda.android.ui.shell.expandedStack(controller?.currentMediaItem != null)
     // The shell recomposes only when the line changes (a derived value).
     val lineKind = offlineViews.lineKind
-    // The lists' bottom padding grows and shrinks with the line, in the same 200 ms, so nothing jumps.
+    // The lists' bottom padding grows and shrinks with the line (its own height and 2 dp air), in the same 200 ms, so nothing jumps.
+    var lineHeight by remember { mutableStateOf(dev.coda.android.ui.offline.OfflineLineHeight) }
     val lineSlot by androidx.compose.animation.core.animateDpAsState(
-        if (lineKind != dev.coda.android.ui.offline.OfflineLineKind.NONE) dev.coda.android.ui.offline.OfflineLineSlot else 0.dp,
+        if (lineKind != dev.coda.android.ui.offline.OfflineLineKind.NONE) lineHeight + 2.dp else 0.dp,
         androidx.compose.animation.core.tween(200), label = "Offline line slot")
     CompositionLocalProvider(dev.coda.android.ui.shell.LocalDockPadding provides dockStack + lineSlot,
         dev.coda.android.ui.common.LocalRail provides (rail != null),
@@ -544,7 +545,8 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                     Modifier.align(Alignment.BottomCenter).padding(start = safe.start, end = safe.end)
                         .widthIn(max = dev.coda.android.ui.shell.DockMaxWidth + 16.dp).fillMaxWidth()
                         .padding(bottom = dockStack + 2.dp)
-                        .offset { androidx.compose.ui.unit.IntOffset(0, if (rail != null) 0 else (dev.coda.android.ui.shell.FoldedRowHeight * dockFold.value).roundToPx()) })
+                        .offset { androidx.compose.ui.unit.IntOffset(0, if (rail != null) 0 else (dev.coda.android.ui.shell.FoldedRowHeight * dockFold.value).roundToPx()) },
+                    onHeight = { lineHeight = it })
             }
         }
     }) { mini, playerDock ->

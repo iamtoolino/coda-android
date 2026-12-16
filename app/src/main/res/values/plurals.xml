@@ -11,6 +11,10 @@
         <item quantity="one">%d album</item>
         <item quantity="other">%d albums</item>
     </plurals>
+    <plurals name="singles">
+        <item quantity="one">%d single</item>
+        <item quantity="other">%d singles</item>
+    </plurals>
     <plurals name="stars">
         <item quantity="one">%d star</item>
         <item quantity="other">%d stars</item>

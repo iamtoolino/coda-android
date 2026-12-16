@@ -23,7 +23,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -37,6 +38,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.coda.android.ui.common.StateBlock
+import dev.coda.android.ui.common.StateBlockPadding
+import dev.coda.android.ui.common.stateBlockRoom
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.channelFlow
@@ -359,8 +362,11 @@ fun queuedOnPhone(line: String, count: Int) = "$line · the ${songCount(count)} 
 /** Null outside the shell (standalone page tests): pages then behave as before. */
 val LocalOfflineViews = compositionLocalOf<OfflineViewsState?> { null }
 
-/** The line's slot: 28 dp line plus 2 dp air; the lists' bottom padding grows by this only while the line shows. */
-val OfflineLineSlot: Dp = 30.dp
+/**
+ * The line's height at normal font sizes. With the 2 dp air above it, the lists' bottom padding grows by the line's own
+ * height (taller at large font sizes, see [OfflineLine]'s `onHeight`) only while it shows.
+ */
+val OfflineLineHeight: Dp = 28.dp
 
 private val LineSurface = Color(0xD116191D)
 private val LineHair = Color.White.copy(alpha = .06f)
@@ -377,7 +383,12 @@ val OfferHitHeight: Dp = 48.dp
  * it once when it appears or its text changes (polite live region).
  */
 @Composable
-fun OfflineLine(kind: OfflineLineKind, onChoose: () -> Unit, modifier: Modifier = Modifier) {
+fun OfflineLine(kind: OfflineLineKind, onChoose: () -> Unit, modifier: Modifier = Modifier,
+    /** The visible line's height, which grows at large font sizes; the shell keeps the lists clear of it. */
+    onHeight: (Dp) -> Unit = {}) {
+    val density = LocalDensity.current
+    // At large font sizes the message and the offer's action stand on lines of their own and may wrap (BP-U-22).
+    val stacked = density.fontScale > 1.3f
     // The exit animation keeps showing the last text.
     var shown by remember { mutableStateOf(kind) }
     if (kind != OfflineLineKind.NONE) shown = kind
@@ -391,19 +402,31 @@ fun OfflineLine(kind: OfflineLineKind, onChoose: () -> Unit, modifier: Modifier 
             val accent = MaterialTheme.colorScheme.primary
             // The offer is a button: its hit area is 48 dp high, reaching up from the 28 dp line over the page (design.md);
             // the offline line is not tappable and keeps to its own 28 dp, so it never takes the page's touches.
-            Box(Modifier.fillMaxWidth().height(if (offer) OfferHitHeight else 28.dp)
+            Box(Modifier.fillMaxWidth().heightIn(min = if (offer) OfferHitHeight else OfflineLineHeight)
                 .then(if (offer) Modifier.clickable(role = Role.Button, onClickLabel = "Show what's on the phone", onClick = onChoose) else Modifier)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
                 .testTag(if (offer) "offlineOffer" else if (back) "backOnlineLine" else "offlineLine"), contentAlignment = Alignment.BottomCenter) {
-            Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(28.dp)
+            Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(min = OfflineLineHeight)
+                .onSizeChanged { onHeight(with(density) { it.height.toDp() }) }
                 .background(LineSurface, RoundedCornerShape(14.dp)).border(1.dp, LineHair, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                .padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (offer) Icons.Default.Error else if (back) Icons.Default.Cloud else Icons.Default.CloudOff, null,
                     Modifier.size(15.dp), tint = if (offer) Caution else Text2)
-                Text(if (offer) "Server unreachable" else if (back) "Back online · updating" else "Offline · music on this phone", Modifier.padding(start = 8.dp).weight(1f),
-                    fontSize = 13.sp, lineHeight = 16.sp, color = if (offer) Text1 else Text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (offer) Text("Show what's on the phone", Modifier.padding(start = 8.dp), fontSize = 13.sp, lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold, color = accent, maxLines = 1)
+                val message: @Composable (Modifier) -> Unit = { textModifier ->
+                    Text(if (offer) "Server unreachable" else if (back) "Back online · updating" else "Offline · music on this phone", textModifier,
+                        fontSize = 13.sp, lineHeight = 16.sp, color = if (offer) Text1 else Text2, maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
+                }
+                val action: @Composable (Modifier) -> Unit = { textModifier ->
+                    Text("Show what's on the phone", textModifier, fontSize = 13.sp, lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold, color = accent, maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (stacked) Column(Modifier.padding(start = 8.dp).weight(1f)) {
+                    message(Modifier)
+                    if (offer) action(Modifier)
+                } else {
+                    message(Modifier.padding(start = 8.dp).weight(1f))
+                    if (offer) action(Modifier.padding(start = 8.dp))
+                }
             }
             }
         }
@@ -441,9 +464,8 @@ fun CantLoadBlock(title: String, body: String, retry: () -> Unit, modifier: Modi
 
 @Composable
 private fun OfferBlock(choose: () -> Unit, retry: () -> Unit, modifier: Modifier) {
-    Box(modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.6f).dp).testTag("offerBlock"),
-        contentAlignment = Alignment.Center) {
-        Column(Modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(modifier.fillMaxWidth().stateBlockRoom().testTag("offerBlock"), contentAlignment = Alignment.Center) {
+        Column(Modifier.padding(StateBlockPadding), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Default.Error, null, Modifier.size(48.dp), tint = Color(0xFF707479))
             Text("Server unreachable", Modifier.padding(top = 12.dp).semantics { heading() }, fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)

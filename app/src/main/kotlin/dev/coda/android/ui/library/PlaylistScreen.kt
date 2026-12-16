@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import dev.coda.android.R
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -55,7 +57,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** P3 Album slabs. Group membership and occurrence order are exclusively the policy. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun PlaylistScreen(state: CollectionState, fetcher: CoverArtFetcher, accent: AccentState, ready: Boolean,
     back: () -> Unit, retry: () -> Unit, play: (List<Song>, Int) -> Unit, currentSongId: String? = null,
@@ -110,10 +112,11 @@ internal fun PlaylistScreen(state: CollectionState, fetcher: CoverArtFetcher, ac
         val count = dev.coda.android.ui.offline.LocalOnPhone.current?.playlist(page.playlist.id) ?: songCount(songs.size)
         Text(listOfNotNull(count, CollectionLength.ofMs(songs.lengthMs())).joinToString(" · "), color = Color.White.copy(alpha = .66f), fontSize = 12.sp,
             modifier = Modifier.testTag("playlistMeta").spokenText(itemLabel(count, CollectionLength.spokenMs(songs.lengthMs()))))
-        Text(listOfNotNull(runs.size.takeIf { it > 0 }?.let { "$it albums" },
-            groups.count { it.isStandalone }.takeIf { it > 0 }?.let { "$it singles" }).joinToString(" · "),
-            color = Color.White.copy(alpha = .44f), fontSize = 12.sp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val albums = runs.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.albums, it, it) }
+        val singles = groups.count { it.isStandalone }.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.singles, it, it) }
+        Text(listOfNotNull(albums, singles).joinToString(" · "), color = Color.White.copy(alpha = .44f), fontSize = 12.sp)
+        // At large font sizes beside the cover the buttons wrap rather than push the last one out (BP-U-20, BP-U-22).
+        FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
             PlaylistPlay(accent, ready && songs.isNotEmpty(), "playPlaylist") { play(songs, 0) }
             if (TrackListPresentation.canShufflePlaylist(groups)) TextButton(onClick = { play(TrackListPresentation.shuffledPlaylist(songs), 0) }, enabled = ready,
                 modifier = Modifier.testTag("shufflePlaylist")) { Icon(Icons.Default.Shuffle, null, Modifier.size(16.dp)); Text("Shuffle", fontSize = 12.sp) }

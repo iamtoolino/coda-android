@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -28,15 +28,25 @@ private val Text2 = Color(0xFFA0A09D)
 private val Text3 = Color(0xFF707479)
 
 /**
- * Empty and error screens: a block centred at 40 % of the screen height with a 48 dp icon, a 16/600 title,
- * a one-line 13 sp body and an optional tonal action (Retry for errors).
+ * A state block's room: 60 % of the window's height (split screen included), taller where its content needs more, as in
+ * phone landscape or at large font sizes (BP-U-22). The content is centred in it.
+ */
+@Composable
+internal fun Modifier.stateBlockRoom(): Modifier = heightIn(min = LocalWindowInfo.current.containerDpSize.height * 0.6f)
+
+/** The content of a block in [stateBlockRoom]: off the sides, and off its edges where it fills the room. */
+internal val StateBlockPadding = PaddingValues(horizontal = 32.dp, vertical = 16.dp)
+
+/**
+ * Empty and error screens: a block centred at 40 % of the window's height with a 48 dp icon, a 16/600 title,
+ * a 13 sp body and an optional tonal action (Retry for errors).
  */
 @Composable
 fun StateBlock(icon: ImageVector, title: String, body: String? = null, action: String? = null,
     onAction: () -> Unit = {}, modifier: Modifier = Modifier, compact: Boolean = false) {
-    val height = if (compact) Modifier.padding(vertical = 24.dp) else Modifier.height((LocalConfiguration.current.screenHeightDp * 0.6f).dp)
+    val height = if (compact) Modifier.padding(vertical = 24.dp) else Modifier.stateBlockRoom()
     Box(modifier.fillMaxWidth().then(height).testTag("stateBlock"), contentAlignment = Alignment.Center) {
-        Column(Modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(if (compact) PaddingValues(horizontal = 32.dp) else StateBlockPadding), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null, Modifier.size(48.dp), tint = Text3)
             Text(title, Modifier.padding(top = 12.dp).semantics { heading() }, fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
