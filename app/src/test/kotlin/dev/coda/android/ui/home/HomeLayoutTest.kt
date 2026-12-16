@@ -45,9 +45,9 @@ class HomeLayoutTest {
     }
 
     private val widths = listOf(328, 380, 572, 688, 720, 771, 803, 1200)
-    /** What Recently Played and Recently Added show of 0, 1, a row less one, a row, a page and all 66 albums: whole rows and whole pages. */
+    /** What Recently Played and Recently Added show of 0, 1, a row less one, a row, a page and all albums Home asks for: whole rows and whole pages. */
     @Test fun aGapOnlyWhereThereAreTooFewAlbums() {
-        for (width in widths) for (paging in layout(width).run { listOf(recentPaging, addedPaging) }) paging.run {
+        for (width in widths) for ((paging, limit) in layout(width).run { listOf(recentPaging to HomeLayout.RECENT_LIMIT, addedPaging to HomeLayout.ADDED_LIMIT) }) paging.run {
             assertEquals(0, shown(0)); assertEquals(0, pages(shown(0)))
             assertEquals(1, shown(1))
             assertEquals("less than a row: all of it", lead + row - 1, shown(lead + row - 1))
@@ -55,17 +55,18 @@ class HomeLayoutTest {
             if (first > lead + row) assertEquals("no incomplete second row", lead + row, shown(lead + row + 1))
             assertEquals(first, shown(first)); assertEquals(1, pages(first))
             assertEquals("no incomplete second page", first, shown(first + size - 1))
-            val all = shown(HomeLayout.RECENT_LIMIT)
+            val all = shown(limit)
             assertEquals(0, (all - first) % size)
             assertTrue(pages(all) in 1..4)
         }
     }
 
-    @Test fun twoFullPagesOrMoreFromOneRequest() {
-        for (width in widths) layout(width).run {
+    /** Up to a window of 1600 dp with its 40 dp margins. */
+    @Test fun fourFullPagesFromOneRequest() {
+        for (content in 300..1520) layout(content).run {
             // One less: the playing album isn't shown (BP-U-62).
-            assertTrue(recentPaging.pages(recentPaging.shown(HomeLayout.RECENT_LIMIT - 1)) >= 2)
-            assertTrue(addedPaging.pages(addedPaging.shown(HomeLayout.ADDED_LIMIT)) >= 2)
+            assertEquals("$content dp", 4, recentPaging.pages(recentPaging.shown(HomeLayout.RECENT_LIMIT - 1)))
+            assertEquals("$content dp", 4, addedPaging.pages(addedPaging.shown(HomeLayout.ADDED_LIMIT)))
         }
     }
 
@@ -100,7 +101,7 @@ class HomeLayoutTest {
         val portrait = layout(380).recentPaging    // 7, then 10 a page
         val landscape = layout(803).recentPaging   // 15, then 18 a page
         fun turn(to: ShelfPaging, anchor: Int, current: Int): Pair<Int, Int> {
-            val pages = to.pages(to.shown(65))
+            val pages = to.pages(to.shown(HomeLayout.RECENT_LIMIT - 1))
             val page = to.pageHolding(anchor, current, pages)
             assertTrue(page in 0 until pages)
             return page to to.anchorOn(anchor, page, pages)

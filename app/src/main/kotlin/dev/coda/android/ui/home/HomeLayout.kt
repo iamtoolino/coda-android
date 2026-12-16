@@ -32,9 +32,9 @@ internal data class HomeLayout(
         val FavouriteGap = 16.dp
         val FavouriteRowGap = 12.dp
         val PlaylistGap = 36.dp
-        /** Two full pages of every shelf, or more, on any phone and tablet; one request each. */
-        const val RECENT_LIMIT = 66
-        const val ADDED_LIMIT = 24
+        /** Four full pages of each shelf in a window up to 1600 dp wide, also without the playing album (BP-U-62); one request each. */
+        const val RECENT_LIMIT = 134
+        const val ADDED_LIMIT = 36
 
         fun of(content: Dp, density: Density): HomeLayout = with(density) {
             val width = max(content.value, 100f)
