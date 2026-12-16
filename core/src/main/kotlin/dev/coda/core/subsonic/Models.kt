@@ -134,7 +134,7 @@ data class AlbumListPage(val albums: List<Album>, val totalCount: Int?)
 
 /** Home query semantics from macOS AlbumCollectionKind. */
 enum class AlbumListType(val apiValue: String) {
-    NEWEST("newest"), RECENT_RELEASES("byYear"), RECENTLY_PLAYED("recent"), ALPHABETICAL("alphabeticalByName"), MOST_PLAYED("frequent"), TOP_RATED("highest"), FAVOURITES("starred"), RANDOM("random")
+    NEWEST("newest"), RECENT_RELEASES("byYear"), RECENTLY_PLAYED("recent"), ALPHABETICAL("alphabeticalByName"), TOP_RATED("highest"), FAVOURITES("starred"), RANDOM("random")
 }
 
 @Serializable

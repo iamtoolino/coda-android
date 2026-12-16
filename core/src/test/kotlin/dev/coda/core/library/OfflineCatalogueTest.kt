@@ -48,9 +48,9 @@ class OfflineCatalogueTest {
 
     // al-1: 3 tracks, 2 on the phone (partial). al-2: 1 of 1. al-3 (Zed): 1 of 2, track 2 sung by Nova (Appears on). al-4: none here.
     private val a1 = Album("al-1", "Bright", artist = "Nova Lights", artistId = "ar-1", songCount = 3, created = "2020-01-01T00:00:00Z",
-        year = 2001, playCount = 5, userRating = 3)
+        year = 2001, userRating = 3)
     private val a2 = Album("al-2", "Arc", artist = "Nova Lights", artistId = "ar-1", songCount = 1, created = "2022-01-01T00:00:00Z",
-        year = 2011, playCount = 9)
+        year = 2011)
     private val a3 = Album("al-3", "Cold", artist = "Zed Ensemble", artistId = "ar-2", songCount = 2, created = "2021-01-01T00:00:00Z",
         year = 1999, userRating = 5)
     private val a4 = Album("al-4", "Dust", artist = "Zed Ensemble", artistId = "ar-2", songCount = 1)
@@ -123,7 +123,6 @@ class OfflineCatalogueTest {
         assertEquals(listOf("al-2", "al-1", "al-3"), order(AlbumListType.ALPHABETICAL))
         assertEquals(listOf("al-2", "al-3", "al-1"), order(AlbumListType.NEWEST))
         assertEquals(listOf("al-2", "al-1", "al-3"), order(AlbumListType.RECENT_RELEASES))
-        assertEquals(listOf("al-2", "al-1"), order(AlbumListType.MOST_PLAYED))
         assertEquals(listOf("al-3", "al-1"), order(AlbumListType.TOP_RATED))
         assertEquals(setOf("al-1", "al-2", "al-3"), shelf.ordered(AlbumListType.RANDOM, kotlin.random.Random(7)).map { it.id }.toSet())
         assertEquals(emptyList<String>(), order(AlbumListType.RECENTLY_PLAYED))

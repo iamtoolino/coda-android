@@ -21,7 +21,7 @@ class AlbumOrderTest {
                     else -> now.minus(random.nextLong(900_000), ChronoUnit.MINUTES).toString() },
                 year = if (random.nextInt(5) == 0) null else 1990 + random.nextInt(35),
                 played = if (random.nextBoolean()) now.minus(random.nextLong(5000), ChronoUnit.HOURS).toString() else null,
-                playCount = if (random.nextInt(3) == 0) null else random.nextInt(8), userRating = if (random.nextBoolean()) random.nextInt(6) else null)
+                userRating = if (random.nextBoolean()) random.nextInt(6) else null)
         }
     }
     private fun instant(value: String?): Instant? = AlbumSectioner.parseDate(value, java.time.ZoneId.of("UTC"))?.toInstant()
@@ -34,8 +34,6 @@ class AlbumOrderTest {
                 .thenBy { it.name.lowercase() }.thenBy { it.id }),
             AlbumListType.RECENTLY_PLAYED to albums.filter { instant(it.played) != null }
                 .sortedWith(compareByDescending<Album, Instant?>(nullsFirst()) { instant(it.played) }.thenBy { it.id }),
-            AlbumListType.MOST_PLAYED to albums.filter { (it.playCount ?: 0) > 0 }
-                .sortedWith(compareByDescending<Album> { it.playCount ?: 0 }.thenBy { it.name.lowercase() }.thenBy { it.id }),
             AlbumListType.TOP_RATED to albums.filter { (it.userRating ?: 0) > 0 }
                 .sortedWith(compareByDescending<Album> { it.userRating ?: 0 }.thenBy { it.name.lowercase() }.thenBy { it.id }),
         )

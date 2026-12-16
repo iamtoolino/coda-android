@@ -1,5 +1,6 @@
 package dev.coda.android.ui.library
 
+import dev.coda.core.library.AlbumSectionKind
 import dev.coda.core.subsonic.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -17,82 +18,56 @@ class CollectionPagingTest {
     }
     private class Server(val all: List<Album>) {
         val requests = mutableListOf<Triple<AlbumListType, Int, Int>>()
-        var down = false
+        /** Requests from this offset on fail. */
+        var downFrom = Int.MAX_VALUE
         suspend fun page(type: AlbumListType, offset: Int, size: Int): AlbumListPage {
             requests += Triple(type, offset, size)
-            if (down) throw SubsonicError.Network(java.io.IOException())
+            if (offset >= downFrom) throw SubsonicError.Network(java.io.IOException())
             return AlbumListPage(all.drop(offset).take(size), null)
         }
     }
-    private fun model(server: Server, recovered: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(), isCurrent: () -> Boolean = { true }) =
-        CollectionViewModel(isCurrent, {}, server::page, { emptyList() }, { error("unused") }, null, 100, recovered)
+    private fun TestScope.model(server: Server, recovered: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()) =
+        CollectionViewModel({ true }, {}, server::page, { emptyList() }, { error("unused") }, null, 100, recovered, StandardTestDispatcher(testScheduler))
 
-    @Test fun firstVisitFetchesOnePageOfHundredNotTheWholeLibrary() = check {
-        val server = Server(library(250))
+    @Test fun aRetryCarriesOnWhereThePagingFailedWithoutDuplicates() = check {
+        val server = Server(library(250)).also { it.downFrom = 100 }
         val model = model(server)
-        model.albums(); advanceUntilIdle()
-        assertEquals(listOf(Triple(AlbumListType.ALPHABETICAL, 0, 100)), server.requests)
-        assertEquals(100, model.state.value.albums.size)
-        assertFalse(model.state.value.complete)
-        assertFalse(model.state.value.loading)
+        model.albums(AlbumListType.ALPHABETICAL, AlbumSectionKind.TITLE); advanceUntilIdle()
+        assertTrue(model.state.value.moreFailed); assertEquals(100, model.state.value.albums.size)
+        server.downFrom = Int.MAX_VALUE; server.requests.clear()
+        model.loadMore(); model.loadMore(); advanceUntilIdle() // a second call while one is running adds no request
+        assertEquals(listOf(100, 200), server.requests.map { it.second })
+        assertTrue(model.state.value.complete); assertFalse(model.state.value.moreFailed)
+        assertEquals(server.all.map { it.id }, model.state.value.albums.map { it.id })
     }
 
-    @Test fun scrollingPagesInTheRestInAlphabeticalOrderWithoutDuplicates() = check {
-        val server = Server(library(250))
+    @Test fun anExactMultipleEndsWithAnEmptyPage() = check {
+        val server = Server(library(600))
         val model = model(server)
-        model.albums(); advanceUntilIdle()
-        model.loadMore(); model.loadMore(); advanceUntilIdle() // a second call while one is running adds no request
-        assertEquals(listOf(0, 100), server.requests.map { it.second })
-        model.loadMore(); advanceUntilIdle()
-        assertEquals(listOf(0, 100, 200), server.requests.map { it.second })
-        assertTrue(model.state.value.complete)
-        assertEquals(server.all.map { it.id }, model.state.value.albums.map { it.id })
+        model.albums(AlbumListType.ALPHABETICAL, AlbumSectionKind.TITLE); advanceUntilIdle()
+        assertEquals(listOf(0, 100, 600), server.requests.map { it.second })
+        assertTrue(model.state.value.complete); assertEquals(600, model.state.value.albums.size)
         model.loadMore(); advanceUntilIdle()
         assertEquals("A complete list asks for nothing more", 3, server.requests.size)
     }
 
-    @Test fun anExactMultipleEndsWithAnEmptyPage() = check {
-        val server = Server(library(200))
-        val model = model(server)
-        model.albums(); advanceUntilIdle(); model.loadMore(); advanceUntilIdle()
-        assertFalse(model.state.value.complete)
-        model.loadMore(); advanceUntilIdle()
-        assertTrue(model.state.value.complete)
-        assertEquals(200, model.state.value.albums.size)
-    }
-
-    @Test fun eachHomeSortRequestsItsOwnListType() = check {
-        for (type in listOf(AlbumListType.NEWEST, AlbumListType.RECENT_RELEASES, AlbumListType.RECENTLY_PLAYED)) {
+    @Test fun eachPagedSortRequestsItsOwnListType() = check {
+        for (sort in AlbumSort.entries - AlbumSort.FAVOURITES) {
             val server = Server(library(30))
             val model = model(server)
-            model.albums(type); advanceUntilIdle()
-            assertEquals(listOf(Triple(type, 0, 100)), server.requests)
+            model.albums(sort.type, sort.sections); advanceUntilIdle()
+            assertEquals(listOf(Triple(sort.type, 0, 100)), server.requests)
             assertTrue(model.state.value.complete)
         }
     }
 
-    @Test fun aFailedPageKeepsTheListAndRetriesWhenTheNetworkIsBack() = check {
-        val server = Server(library(250))
-        val recovered = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-        val model = model(server, recovered)
-        model.albums(); advanceUntilIdle()
-        server.down = true
-        model.loadMore(); advanceUntilIdle()
-        assertTrue(model.state.value.moreFailed)
-        assertEquals(100, model.state.value.albums.size)
-        server.down = false
-        recovered.tryEmit(Unit); advanceUntilIdle()
-        assertFalse("Retry line goes away without a tap", model.state.value.moreFailed)
-        assertEquals(200, model.state.value.albums.size)
-    }
-
     @Test fun aFailedFirstPageReloadsItselfWhenTheNetworkIsBack() = check {
-        val server = Server(library(10)).also { it.down = true }
+        val server = Server(library(10)).also { it.downFrom = 0 }
         val recovered = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         val model = model(server, recovered)
-        model.albums(); advanceUntilIdle()
+        model.albums(AlbumListType.ALPHABETICAL, AlbumSectionKind.TITLE); advanceUntilIdle()
         assertTrue(model.state.value.failed)
-        server.down = false
+        server.downFrom = Int.MAX_VALUE
         recovered.tryEmit(Unit); advanceUntilIdle()
         assertFalse(model.state.value.failed)
         assertEquals(10, model.state.value.albums.size)

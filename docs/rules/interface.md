@@ -57,7 +57,7 @@
 
 | ID | Rule |
 |---|---|
-| BP-U-65 | The Albums list has headings that follow the sort: letters for Title, periods for Recently Added and Recently Played, years for Recent Releases, play counts for Most Played, stars for Top Rated. Favourites and Random have none. |
+| BP-U-65 | The Albums list has headings that follow the sort: letters for Title, periods for Recently Added and Recently Played, years for Recent Releases, stars for Top Rated. Favourites has none. |
 
 ## Now Playing
 

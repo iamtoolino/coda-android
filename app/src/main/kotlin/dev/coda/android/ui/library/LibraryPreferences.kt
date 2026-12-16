@@ -20,7 +20,7 @@ internal class LibraryPreferences(private val store: DataStore<Preferences>, pri
     /** Unknown or missing names read as the defaults (Title, Name). */
     suspend fun read(): Saved = store.readOrDefaults().let { p ->
         Saved(p[SettingsKeys.ARTIST_NEWEST_FIRST] ?: false,
-            p[SettingsKeys.ALBUM_SORT]?.let { name -> AlbumSort.entries.firstOrNull { it.name == name } } ?: AlbumSort.TITLE,
+            AlbumSort.saved(p[SettingsKeys.ALBUM_SORT]),
             p[SettingsKeys.ALBUMS_DENSE] ?: false,
             p[SettingsKeys.PLAYLIST_SORT]?.let { name -> PlaylistSort.entries.firstOrNull { it.name == name } } ?: PlaylistSort.NAME)
     }

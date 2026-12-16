@@ -45,16 +45,6 @@ class Ds9LibraryTest {
         assertEquals(1200, state.sections.last().start)
     }
 
-    @Test fun randomIsNotFilledAndReshuffleStartsOver() = check {
-        val server = Server(library(400))
-        val model = model(server)
-        model.albums(AlbumListType.RANDOM, AlbumSectionKind.NONE); advanceUntilIdle()
-        assertEquals(1, server.requests.size); assertTrue(model.state.value.sections.isEmpty())
-        model.reshuffle(); advanceUntilIdle()
-        assertEquals(listOf(0, 0), server.requests.map { it.second })
-        assertEquals(100, model.state.value.albums.size)
-    }
-
     /** BP-U-65 */
     @Test fun aFewAlbumsHaveSectionsToo() = check {
         val model = model(Server(library(3)))
@@ -100,16 +90,16 @@ class Ds9LibraryTest {
     }
 
     @Test fun aSortChangeIsDerivedFromTheLoadedLibraryWithoutARequest() = check {
-        val albums = library(300).mapIndexed { i, a -> a.copy(playCount = i % 3, created = "2025-%02d-01T00:00:00Z".format(1 + i % 12),
+        val albums = library(300).mapIndexed { i, a -> a.copy(played = if (i % 3 == 0) null else "2025-06-01T00:00:00Z", created = "2025-%02d-01T00:00:00Z".format(1 + i % 12),
             userRating = if (i % 10 == 0) 5 else null) }
         val server = Server(albums)
         val model = model(server)
         model.albums(AlbumListType.ALPHABETICAL, AlbumSectionKind.TITLE); advanceUntilIdle()
         val before = server.requests.size
         model.albums(AlbumListType.NEWEST, AlbumSectionKind.ADDED); advanceUntilIdle()
-        model.albums(AlbumListType.MOST_PLAYED, AlbumSectionKind.FREQUENT); advanceUntilIdle()
+        model.albums(AlbumListType.RECENTLY_PLAYED, AlbumSectionKind.PLAYED); advanceUntilIdle()
         assertEquals(before, server.requests.size)
-        assertEquals(200, model.state.value.albums.size); assertTrue(model.state.value.albums.all { (it.playCount ?: 0) > 0 })
+        assertEquals(200, model.state.value.albums.size); assertTrue(model.state.value.albums.all { it.played != null })
         assertTrue(model.state.value.complete)
         model.albums(AlbumListType.TOP_RATED, AlbumSectionKind.RATED); advanceUntilIdle()
         assertEquals(30, model.state.value.albums.size)
@@ -139,12 +129,6 @@ class Ds9LibraryTest {
         assertEquals("derived from the loaded library", before, model.state.value.answers)
         model.albums(AlbumListType.NEWEST, AlbumSectionKind.ADDED, refresh = true); advanceUntilIdle()
         assertEquals(before + 1, model.state.value.answers)
-    }
-
-    @Test fun anUnfilledListIsAWholeAnswerWithItsFirstPage() = check {
-        val model = model(Server(library(400)))
-        model.albums(AlbumListType.RANDOM, AlbumSectionKind.NONE); advanceUntilIdle()
-        assertEquals(1, model.state.value.answers)
     }
 
     @Test fun leavingTheTabStopsPagingAndComingBackCarriesOnWithoutRestarting() = check {

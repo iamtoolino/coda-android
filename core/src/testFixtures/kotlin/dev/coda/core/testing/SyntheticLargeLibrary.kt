@@ -79,13 +79,12 @@ class SyntheticLargeLibrary(artistCount: Int = 812, val now: Instant = Instant.n
     fun albumsOf(id: String): List<Album> = albumsByArtist[id].orEmpty()
     fun artistNamed(name: String): Artist = artists.first { it.name == name }
 
-    /** `getAlbumList2` order per type, like Navidrome: only played albums for recent/frequent, only rated for highest. */
+    /** `getAlbumList2` order per type, like Navidrome: only played albums for recent, only rated for highest. */
     fun albumList(type: String, randomSeed: Int): List<Album> = when (type) {
         "alphabeticalByName" -> albums.sortedWith(compareBy({ dev.coda.core.library.AlphaBuckets.key(it.name).let { k -> if (k.first() in 'a'..'z') "1$k" else "0$k" } }, { it.id }))
         "newest" -> albums.sortedByDescending { it.created }
         "byYear" -> albums.sortedWith(compareByDescending<Album> { it.year ?: 0 }.thenBy { it.name })
         "recent" -> albums.filter { it.played != null }.sortedByDescending { it.played }
-        "frequent" -> albums.filter { (it.playCount ?: 0) > 0 }.sortedByDescending { it.playCount }
         "highest" -> albums.filter { (it.userRating ?: 0) > 0 }.sortedByDescending { it.userRating }
         "random" -> albums.shuffled(Random(randomSeed))
         else -> albums

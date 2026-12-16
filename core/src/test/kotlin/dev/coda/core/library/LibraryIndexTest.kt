@@ -71,9 +71,9 @@ class LibraryIndexTest {
     private fun filler(n: Int, make: (Int) -> Album) = (0 until n).map(make)
 
     /** BP-U-65 */
-    @Test fun aFewAlbumsHaveHeadingsTooButNotInFavouritesOrRandom() {
-        val albums = listOf(Album("1", "Ada", created = "2026-10-20T08:00:00Z", year = 2026, playCount = 3, userRating = 5,
-            played = "2026-10-22T09:00:00Z"), Album("2", "Bo", created = "2024-10-20T08:00:00Z", year = 2024, playCount = 12, userRating = 4,
+    @Test fun aFewAlbumsHaveHeadingsTooButNotInFavourites() {
+        val albums = listOf(Album("1", "Ada", created = "2026-10-20T08:00:00Z", year = 2026, userRating = 5,
+            played = "2026-10-22T09:00:00Z"), Album("2", "Bo", created = "2024-10-20T08:00:00Z", year = 2024, userRating = 4,
             played = "2026-10-21T09:00:00Z"))
         for (kind in AlbumSectionKind.entries) assertEquals("$kind", if (kind == AlbumSectionKind.NONE) 0 else 2,
             AlbumSectioner.sections(kind, albums, now).size)
@@ -105,12 +105,7 @@ class LibraryIndexTest {
             AlbumSectioner.sections(AlbumSectionKind.RELEASED, albums, now).map { it.label })
     }
 
-    @Test fun mostPlayedTiersAndTopRatedStars() {
-        val plays = listOf(250, 100, 99, 50, 49, 20, 19, 10, 9, 1, 0)
-        val albums = plays.mapIndexed { i, p -> Album("f$i", "F", playCount = p) } + filler(60) { Album("z$it", "Z", playCount = 0) }
-        val tiers = AlbumSectioner.sections(AlbumSectionKind.FREQUENT, albums, now)
-        assertEquals(listOf("100+ plays", "50–99 plays", "20–49 plays", "10–19 plays", "1–9 plays", "Not played"), tiers.map { it.label })
-        assertEquals(listOf(2, 2, 2, 2, 2, 61), tiers.map { it.count })
+    @Test fun topRatedStars() {
         val rated = (listOf(5, 5, 4, 2, 1) + List(60) { 1 }).mapIndexed { i, r -> Album("t$i", "T", userRating = r) }
         val stars = AlbumSectioner.sections(AlbumSectionKind.RATED, rated, now)
         assertEquals(listOf(5, 4, 2, 1), stars.map { it.stars }); assertEquals(listOf(0, 2, 3, 4), stars.map { it.start })

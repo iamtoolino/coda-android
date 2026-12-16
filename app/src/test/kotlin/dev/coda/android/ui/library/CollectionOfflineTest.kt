@@ -2,7 +2,9 @@ package dev.coda.android.ui.library
 
 import androidx.lifecycle.ViewModelStore
 import dev.coda.android.session.*
+import dev.coda.core.library.AlbumSectionKind
 import dev.coda.core.library.SnapshotStore
+import dev.coda.core.subsonic.AlbumListType
 import dev.coda.core.testing.FakeSubsonicServer
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
@@ -34,7 +36,7 @@ class CollectionOfflineTest {
     @Test(timeout = 20000) fun albumsRevisitedDuringOutageKeepTheirList() = online { server, sessions, session ->
         val store = snapshots()
         val first = CollectionViewModel(session, sessions, store)
-        first.albums()
+        first.albums(AlbumListType.ALPHABETICAL, AlbumSectionKind.TITLE)
         until { !first.state.value.loading }
         val ids = first.state.value.albums.map { it.id }
         assertTrue(ids.isNotEmpty())
@@ -42,7 +44,7 @@ class CollectionOfflineTest {
         until { store.albums()?.map { it.id } == ids }
         server.goOffline()
         val second = CollectionViewModel(session, sessions, store)
-        second.albums()
+        second.albums(AlbumListType.ALPHABETICAL, AlbumSectionKind.TITLE)
         until { !second.state.value.loading }
         assertTrue("Failure is flagged so the stale line shows", second.state.value.failed)
         assertEquals(ids, second.state.value.albums.map { it.id })
@@ -77,7 +79,7 @@ class CollectionOfflineTest {
     @Test(timeout = 20000) fun withoutASavedCopyAnOutageStillShowsTheErrorState() = online { server, sessions, session ->
         server.goOffline()
         val model = CollectionViewModel(session, sessions, snapshots())
-        model.albums()
+        model.albums(AlbumListType.ALPHABETICAL, AlbumSectionKind.TITLE)
         until { !model.state.value.loading }
         assertTrue(model.state.value.failed)
         assertTrue(model.state.value.albums.isEmpty())

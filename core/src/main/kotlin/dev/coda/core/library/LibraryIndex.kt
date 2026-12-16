@@ -155,7 +155,7 @@ fun recentArtists(recentAlbums: List<Album>, library: List<Artist>, limit: Int =
 }
 
 /** Album sorts that carry sections (spec §2 "Sections per sort"). */
-enum class AlbumSectionKind { TITLE, ADDED, RELEASED, PLAYED, FREQUENT, RATED, NONE }
+enum class AlbumSectionKind { TITLE, ADDED, RELEASED, PLAYED, RATED, NONE }
 
 object AlbumSectioner {
     /** The key of the Title sort and of its section letters: the server's sort name, else the name without a leading article. */
@@ -185,7 +185,6 @@ object AlbumSectioner {
             AlbumSectionKind.ADDED -> albums.map { dateLabel(parse(it.created, now.zone), now, locale, days = false) }
             AlbumSectionKind.PLAYED -> albums.map { dateLabel(parse(it.played, now.zone), now, locale, days = true) }
             AlbumSectionKind.RELEASED -> albums.map { yearLabel(it.releaseYear, now.year) }
-            AlbumSectionKind.FREQUENT -> albums.map { playLabel(it.playCount ?: 0) }
             AlbumSectionKind.RATED -> albums.map { (it.userRating ?: 0).let { stars ->
                 if (stars in 1..5) Label("$stars", stars = stars) else Label("Unrated") } }
             AlbumSectionKind.NONE -> return emptyList()
@@ -241,21 +240,12 @@ object AlbumSectioner {
         year >= current - 9 -> Label("$year")
         else -> Label("${year / 10 * 10}s")
     }
-
-    private fun playLabel(count: Int): Label = when {
-        count >= 100 -> Label("100+ plays")
-        count >= 50 -> Label("50–99 plays")
-        count >= 20 -> Label("20–49 plays")
-        count >= 10 -> Label("10–19 plays")
-        count >= 1 -> Label("1–9 plays")
-        else -> Label("Not played")
-    }
 }
 
 /**
  * The order and membership of each album list type, derived from one complete library list (so a sort change within the
  * freshness window needs no request). Follows Navidrome's getAlbumList2: Recently Played lists albums with a play date,
- * Most Played those with plays, Top Rated those with a rating.
+ * Top Rated those with a rating.
  */
 object AlbumOrder {
     /** True for list types that contain the whole library (a complete one can serve every other type). */
@@ -274,8 +264,6 @@ object AlbumOrder {
                 .thenBy { it.key.second }.thenBy { it.album.id }).map { it.album }
         AlbumListType.RECENTLY_PLAYED -> library.mapNotNull { a -> instant(a.played)?.let { Keyed(a, it) } }
             .sortedWith(compareByDescending<Keyed<Instant>> { it.key }.thenBy { it.album.id }).map { it.album }
-        AlbumListType.MOST_PLAYED -> library.filter { (it.playCount ?: 0) > 0 }.map { Keyed(it, it.name.lowercase()) }
-            .sortedWith(compareByDescending<Keyed<String>> { it.album.playCount ?: 0 }.thenBy { it.key }.thenBy { it.album.id }).map { it.album }
         AlbumListType.TOP_RATED -> library.filter { (it.userRating ?: 0) > 0 }.map { Keyed(it, it.name.lowercase()) }
             .sortedWith(compareByDescending<Keyed<String>> { it.album.userRating ?: 0 }.thenBy { it.key }.thenBy { it.album.id }).map { it.album }
         AlbumListType.FAVOURITES -> favourites(library.filter { it.starred != null })

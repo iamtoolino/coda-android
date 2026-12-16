@@ -1,7 +1,6 @@
 package dev.coda.android.ui.library
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,12 +24,12 @@ import dev.coda.android.ui.theme.AccentState
 
 /**
  * Spec §2 sort chips (the Albums tab's, shared with Playlists): single-select, the selected one kept visible on entry.
- * They start and end at the page's [sides] and scroll to the screen's edges. [trailing] adds items after the chips (Albums' reshuffle chip). Test tags: [listTag] for the row, [chipTag] + name per chip.
+ * They start and end at the page's [sides] and scroll to the screen's edges. Test tags: [listTag] for the row, [chipTag] + name per chip.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun <T : Enum<T>> SortChips(choices: List<T>, sort: T, label: (T) -> String, name: (T) -> String, listTag: String, chipTag: String,
-    select: (T) -> Unit, accent: AccentState, sides: PageSides, trailing: LazyListScope.() -> Unit = {}) {
+    select: (T) -> Unit, accent: AccentState, sides: PageSides) {
     val row = rememberLazyListState()
     LaunchedEffect(Unit) { row.animateScrollToItem((sort.ordinal - 1).coerceAtLeast(0)) }
     // T2: a single choice, read as radio buttons in one group (FilterChip says "checkbox").
@@ -49,6 +48,5 @@ internal fun <T : Enum<T>> SortChips(choices: List<T>, sort: T, label: (T) -> St
                 border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = LibOutline, selectedBorderColor = Color.Transparent,
                     borderWidth = 1.dp, selectedBorderWidth = 0.dp))
         }
-        trailing()
     }
 }

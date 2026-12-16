@@ -56,7 +56,7 @@ class OfflineCatalogue(
         val artistIds: Set<String> = emptySet(), val albumArtistIds: Map<String, Set<String>> = emptyMap(),
         val favourites: List<String> = emptyList()) {
         /**
-         * The Albums tab in [type]'s order; Random is shuffled with [random]. Recently Played: the albums played on
+         * The albums in [type]'s order; a random list, for starting music (BP-P-30), is shuffled with [random]. Recently Played: the albums played on
          * this phone by its own play dates, each carrying that date as [Album.played] so the sections read it too.
          */
         fun ordered(type: AlbumListType, random: kotlin.random.Random = kotlin.random.Random, locale: Locale = Locale.getDefault()) = when (type) {

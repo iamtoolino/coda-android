@@ -18,7 +18,7 @@ import dev.coda.android.ui.common.retryWhenBack
 data class CollectionState(val albums: List<Album> = emptyList(), val playlists: List<Playlist> = emptyList(),
     val playlist: PlaylistPage? = null, val loading: Boolean = true, val failed: Boolean = false,
     val freshCount: Int = 0, val complete: Boolean = false, val loadingMore: Boolean = false, val moreFailed: Boolean = false,
-    /** Albums tab: the sections of [albums] for the current sort (BP-U-65; empty for Random). */
+    /** Albums tab: the sections of [albums] for the current sort (BP-U-65; empty for Favourites). */
     val sections: List<dev.coda.core.library.LibrarySection> = emptyList(),
     /**
      * Whole fresh server answers so far (the way back waits for the next one). An Albums list counts once
@@ -55,8 +55,8 @@ class CollectionViewModel internal constructor(
     private var fresh = emptyList<Album>()
     private var stale = emptyList<Album>()
     private var lastRequest: (() -> Unit)? = null
-    /** The Albums tab: the whole list is paged in behind the first page, with sections of this kind. */
-    private var sectionKind: dev.coda.core.library.AlbumSectionKind? = null
+    /** The headings of the list of [kind]. */
+    private var sectionKind = dev.coda.core.library.AlbumSectionKind.NONE
     /** When the list of [kind] last finished loading from the server (the freshness window of the Albums tab). */
     private var completedAt = 0L
     /** The last complete whole-library list from the server, in server order; every other sort is derived from it while it is fresh. */
@@ -71,28 +71,27 @@ class CollectionViewModel internal constructor(
     }
 
     /**
-     * Starts (or refreshes) the paged list for [type]; the first page is one request of [pageSize] albums.
-     * The Albums tab (non-null [sections]) reuses what it has loaded within [FRESH_MS] unless [refresh] is set
+     * Starts (or refreshes) the Albums tab's list for [type] with the headings of [sections]: one request of [pageSize] albums,
+     * then the rest behind it. It reuses what it has loaded within [FRESH_MS] unless [refresh] is set
      * (pull-to-refresh, retry): a revisit costs nothing, a sort change is derived from the loaded library, and a visit
      * that [pause] cut short carries on from the albums it already has.
      */
-    fun albums(type: AlbumListType = AlbumListType.ALPHABETICAL, sections: dev.coda.core.library.AlbumSectionKind? = null, refresh: Boolean = false) {
+    fun albums(type: AlbumListType, sections: dev.coda.core.library.AlbumSectionKind, refresh: Boolean = false) {
         lastRequest = { albums(type, sections, refresh = true) }
-        val wholeList = sections != null && sections != dev.coda.core.library.AlbumSectionKind.NONE
-        if (wholeList && !refresh) {
+        if (!refresh) {
             val now = clock()
             val same = kind == type && sectionKind == sections
             val whole = library?.takeIf { now - libraryAt < FRESH_MS }
             when {
                 same && mutable.value.complete && !mutable.value.failed && now - completedAt < FRESH_MS -> return
                 same && !mutable.value.complete && fresh.isNotEmpty() && job?.isActive != true && moreJob?.isActive != true -> { resume(type); return }
-                whole != null -> { derive(type, sections!!, whole); return }
+                whole != null -> { derive(type, sections, whole); return }
             }
         }
         job?.cancel(); moreJob?.cancel()
         if (kind != type || sectionKind != sections) { fresh = emptyList(); stale = emptyList(); mutable.value = CollectionState(answers = mutable.value.answers) }
-        // A whole list already on screen (Albums tab refresh) stays until the new pages have replaced it.
-        else if (wholeList && mutable.value.complete) stale = mutable.value.albums
+        // A whole list already on screen (a refresh) stays until the new pages have replaced it.
+        else if (mutable.value.complete) stale = mutable.value.albums
         kind = type
         sectionKind = sections
         job = viewModelScope.launch {
@@ -167,14 +166,9 @@ class CollectionViewModel internal constructor(
         }
     }
 
-    /** Re-requests the Random list from scratch (the reshuffle chip and pull-to-refresh). */
-    fun reshuffle() { val type = kind ?: return; kind = null; albums(type, sectionKind) }
-
-    /** Random is endless; every other sort of the Albums tab pages in the rest (500 at a time) for its sections and scroller. */
+    /** Pages in the rest (500 at a time) for its sections and scroller. */
     private suspend fun fill() {
         val type = kind ?: return
-        val kind = sectionKind ?: return
-        if (kind == dev.coda.core.library.AlbumSectionKind.NONE) return
         try { fillPages(type) }
         catch (e: CancellationException) { throw e }
         catch (e: SubsonicError.Unauthorized) { throw e }
@@ -210,15 +204,12 @@ class CollectionViewModel internal constructor(
         val total = page.totalCount
         val complete = page.albums.isEmpty() || exhausted ||
             (if (total != null) fresh.size >= total else page.albums.size < requested)
-        // Random and Home lists are one page; the Albums tab's other sorts are whole once the last page is in.
-        val paged = sectionKind != null && sectionKind != dev.coda.core.library.AlbumSectionKind.NONE
-        present(complete, loading, answered = complete || !paged)
+        present(complete, loading, answered = complete)
         // Only a whole list is worth saving; a partial one would replace a complete saved copy.
         if (complete) {
             completedAt = clock()
             val type = kind
-            if (sectionKind != null && sectionKind != dev.coda.core.library.AlbumSectionKind.NONE && type != null &&
-                dev.coda.core.library.AlbumOrder.isWholeLibrary(type)) {
+            if (type != null && dev.coda.core.library.AlbumOrder.isWholeLibrary(type)) {
                 library = fresh; libraryAt = completedAt
             }
             if (kind == AlbumListType.ALPHABETICAL && snapshots != null) {
@@ -232,8 +223,7 @@ class CollectionViewModel internal constructor(
     private suspend fun present(complete: Boolean, loading: Boolean, answered: Boolean = false) {
         val raw = if (complete) fresh else (fresh + stale.drop(fresh.size)).distinctBy { it.id }
         val sectionKind = sectionKind
-        // Other lists (Home, playlists) have no sections: no hop to the computation thread.
-        val (shown, sections) = if (sectionKind == null) raw to emptyList() else withContext(computation) {
+        val (shown, sections) = withContext(computation) {
             val ordered = if (sectionKind == dev.coda.core.library.AlbumSectionKind.TITLE) dev.coda.core.library.AlbumSectioner.titleOrder(raw) else raw
             ordered to dev.coda.core.library.AlbumSectioner.sections(sectionKind, ordered)
         }

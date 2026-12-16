@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -75,12 +74,12 @@ internal fun albumGridIndex(albums: List<Album>, sections: List<dev.coda.core.li
 
 /**
  * Albums tab (frames B1–B10): enter-always header with count and density toggle, the sorts as chips,
- * per-sort pinned headings on a backdrop band (BP-U-65) and, in a long list, the fast-scroll thumb (none for Favourites and Random).
+ * per-sort pinned headings on a backdrop band (BP-U-65) and, in a long list, the fast-scroll thumb (none for Favourites).
  */
 @Composable
 internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, fetcher: CoverArtFetcher, accent: AccentState,
     backdrop: TabBackdrop?, retry: () -> Unit, openAlbum: (Album) -> Unit, loadMore: () -> Unit, selectSort: (AlbumSort) -> Unit,
-    setDense: (Boolean) -> Unit, reshuffle: () -> Unit,
+    setDense: (Boolean) -> Unit,
     /** By album id: the progress Recently Played shows on the covers (BP-U-63). */
     resume: Map<String, dev.coda.core.sync.ResumeProgress> = emptyMap()) {
     val albums = state.albums
@@ -156,7 +155,7 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
                 }
                 albums.isEmpty() && fromPhone -> item(key = "empty", span = full) {
                     // These sorts list only some albums: their empty list is not an empty phone.
-                    if (sort == AlbumSort.PLAYED || sort == AlbumSort.FREQUENT || sort == AlbumSort.RATED || sort == AlbumSort.FAVOURITES)
+                    if (sort == AlbumSort.PLAYED || sort == AlbumSort.RATED || sort == AlbumSort.FAVOURITES)
                         StateBlock(Icons.Default.Album, "No albums on this phone in “${sort.label}”", "Other sorts show every album here.")
                     else StateBlock(Icons.Default.Album, "No music on this phone yet", "Albums you play or prefer offline show here.")
                 }
@@ -201,7 +200,7 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
                 if (letters) { AzChip(lettersOpen, { lettersOpen = true }); Spacer(Modifier.width(4.dp)) }
                 DensityToggle(dense, setDense, accent)
             }
-            AlbumSortChips(sort, selectSort, reshuffle, accent, sides)
+            SortChips(AlbumSort.entries, sort, { it.label }, { it.name }, "albumSortChips", "albumSort-", selectSort, accent, sides)
         }
         if (scroller) FastScroller(sections, scrollTarget, { pinned.value }, header,
             { statusPx + 16.dp.toPx() + header.bottomPx.coerceAtLeast(0f) }, maxHeight - dock - 10.dp, accent)
@@ -242,20 +241,6 @@ private fun DensityToggle(dense: Boolean, set: (Boolean) -> Unit, accent: Accent
             segments.forEachIndexed { i, (value, _, label) ->
                 Box(Modifier.size(48.dp).selectable(dense == value, sources[i], indication = null, role = Role.RadioButton) { set(value) }
                     .semantics { contentDescription = label }.testTag(if (value) "density3" else "density2"))
-            }
-        }
-    }
-}
-
-/** Albums: the shared sort chips plus, for Random, the reshuffle chip. */
-@Composable
-private fun AlbumSortChips(sort: AlbumSort, select: (AlbumSort) -> Unit, reshuffle: () -> Unit, accent: AccentState, sides: PageSides) {
-    SortChips(AlbumSort.entries, sort, { it.label }, { it.name }, "albumSortChips", "albumSort-", select, accent, sides) {
-        if (sort == AlbumSort.RANDOM) item(key = "reshuffle") {
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(accent.container)
-                .clickable(onClickLabel = "Reshuffle", role = Role.Button) { reshuffle() }.testTag("albumReshuffle")
-                .semantics { contentDescription = "Reshuffle" }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Refresh, null, Modifier.size(18.dp), tint = accent.text)
             }
         }
     }

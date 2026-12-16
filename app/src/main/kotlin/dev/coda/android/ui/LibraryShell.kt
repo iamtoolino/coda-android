@@ -255,7 +255,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
     var preparing by remember { mutableStateOf(false) }
     var preparationFailed by remember { mutableStateOf(false) }
     var tab by navClock.stamp(rememberSaveable { mutableStateOf(0) })
-    val albumSort = AlbumSort.valueOf(albumSortName ?: AlbumSort.TITLE.name)
+    val albumSort = AlbumSort.saved(albumSortName)
     val playlistSort = PlaylistSort.valueOf(playlistSortName ?: PlaylistSort.NAME.name)
     // Favourites is a list of its own, shared with the album menu; every other sort pages through the library.
     val albumsState = if (albumSort == AlbumSort.FAVOURITES) remember(favouritesState) { favouritesState.collection() } else pagedAlbums
@@ -701,13 +701,12 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
             is ShellScreen.Root -> when (page.tab) {
             1 -> {
                 // The library tabs sit on Home's calm backdrop (the shared layer above, fixed behind the list).
-                val reload = { if (albumSort == AlbumSort.RANDOM) albums.reshuffle() else loadAlbums(refresh = true) }
+                val reload = { loadAlbums(refresh = true) }
                 // Offline, the albums on the phone in the chosen sort; back online, they stay until the live list is in
                 // (all its pages, so a retry never cuts the paging short).
                 val fromPhone = dev.coda.android.ui.offline.rememberFromPhone(phoneMode, albumsState.answers, { albumsState.loading || albumsState.loadingMore },
-                    reload = { loadAlbums(refresh = true) }, source = albumSort == AlbumSort.FAVOURITES)
-                var phoneShuffle by remember { mutableIntStateOf(0) }
-                val phoneAlbums by produceState<CollectionState?>(null, fromPhone, phoneLibrary.revision, albumSort, phoneShuffle) {
+                    reload = reload, source = albumSort == AlbumSort.FAVOURITES)
+                val phoneAlbums by produceState<CollectionState?>(null, fromPhone, phoneLibrary.revision, albumSort) {
                     if (fromPhone) phoneLibrary.albums(albumSort.type, albumSort.sections)?.let { value = it }
                 }
                 dev.coda.android.ui.offline.PhoneOrLive(fromPhone, phoneAlbums, albumsState, phoneLibrary.onPhone,
@@ -716,7 +715,6 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
                     Refreshable(shown.loading, reload) {
                         AlbumsTab(shown, albumSort, albumsDense == true, fetcher, accent, dev.coda.android.ui.library.TabBackdrop(calmLayer),
                             reload, { openAlbum(it.id, it.artworkId, coverKnown = true) }, { if (!phone) albums.loadMore() }, ::selectAlbumSort, ::setAlbumsDense,
-                            { if (phone) phoneShuffle++ else albums.reshuffle() },
                             if (albumSort == AlbumSort.PLAYED) homeState.resumeProgress else emptyMap())
                     }
                 }
