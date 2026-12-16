@@ -470,6 +470,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         openAlbum = { album -> openAlbum(album.id, album.artworkId, coverKnown = album.coverArt != null) },
         openArtist = { id -> artistId = id; albumId = null; playlistId = null; settingsOpen = false },
         rate = { id, value -> actions.rate(id, value) },
+        ratingRefused = actions.refused,
         favourites = AlbumFavourites({ album -> favouritesNow.value.has(album) }, favourites::set, { favouritesNow.value.listed }, favourites.refused, ::phoneActionsNow),
         playlistChanged = { id -> stalePlaylists.add(id); scope.launch(Dispatchers.IO) { snapshots.markPlaylistStale(id) }; playlistRevision++; playlists.playlists() },
         playlistDeleted = { id -> stalePlaylists.remove(id); if (playlistId == id) playlistId = null; playlists.playlists() },

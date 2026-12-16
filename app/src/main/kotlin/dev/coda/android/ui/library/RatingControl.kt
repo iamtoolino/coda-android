@@ -46,8 +46,6 @@ internal fun RatingControl(id: String, initial: Int, label: String, tint: Color,
     rateLabel: String = "Rate album",
     starSize: Dp = RatingStar, compact: Boolean = false,
     requested: Boolean = false, onDismiss: () -> Unit = {},
-    /** False where the caller presents a failed save elsewhere (the album header has no room: DS-12). */
-    showError: Boolean = true,
     /** False where the caller's larger touch area carries the rating's semantics instead (the album header). */
     semantics: Boolean = true) {
     val model = LocalLibraryActions.current ?: return
@@ -68,7 +66,6 @@ internal fun RatingControl(id: String, initial: Int, label: String, tint: Color,
             repeat(5) { Star(it < rating, tint, Modifier.size(starSize)) }
         }
     }
-    if (showError) RatingError(id)
     if (edit) RatingEditor(anchor, starSize, tint, rating, state.busy,
         choose = { model.rate(id, it) }, dismiss = { edit = false; onDismiss() })
 }
@@ -77,14 +74,6 @@ internal fun RatingControl(id: String, initial: Int, label: String, tint: Color,
 @Composable
 private fun Star(filled: Boolean, tint: Color, modifier: Modifier) = Icon(if (filled) Icons.Default.Star else Icons.Default.StarBorder, null,
     modifier, tint = if (filled) tint else MaterialTheme.colorScheme.onSurfaceVariant)
-
-@Composable
-private fun RatingError(id: String) {
-    val model = LocalLibraryActions.current ?: return
-    val state by model.ratings.collectAsState()
-    if (state.failed && state.failedId == id) Text("Couldn't save rating. Try again.",
-        color = MaterialTheme.colorScheme.error)
-}
 
 /** A single window owns the scrim and hit targets; the underlying page never relayouts. */
 @Composable

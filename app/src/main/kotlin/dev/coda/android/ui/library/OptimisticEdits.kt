@@ -5,7 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 /** [overrides]: the edited values by item id, over whatever a list or page still says. */
-data class EditState<T>(val overrides: Map<String, T> = emptyMap(), val busy: Boolean = false, val failed: Boolean = false, val failedId: String? = null)
+data class EditState<T>(val overrides: Map<String, T> = emptyMap(), val busy: Boolean = false)
 
 /**
  * "Change now, go back if the server refuses" for album ratings and favourites (BP-U-52). An edit shows at once; the
@@ -22,7 +22,7 @@ class OptimisticEdits<T>(
     private val mutable = MutableStateFlow(EditState<T>())
     val state = mutable.asStateFlow()
     private val refusals = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    /** The id of each edit that went back, once. */
+    /** The id of each edit that went back, once: the one way a refusal is told (BP-U-52). */
     val refused = refusals.asSharedFlow()
     /** What the server has of the edits so far. */
     var confirmed: Map<String, T> = emptyMap()
@@ -61,7 +61,7 @@ class OptimisticEdits<T>(
                 // Edited again meanwhile: the newer value decides, the older one's failure says nothing.
                 if (e !is SubsonicError.Unauthorized && waiting[id] != value) continue
                 if (e is SubsonicError.Unauthorized) waiting.clear() else waiting.remove(id)
-                mutable.value = EditState(confirmed + waiting, busy = waiting.isNotEmpty(), failed = true, failedId = id)
+                mutable.value = EditState(confirmed + waiting, busy = waiting.isNotEmpty())
                 if (e is SubsonicError.Unauthorized) { unauthorized(); return }
                 refusals.tryEmit(id)
             }

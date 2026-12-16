@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.coda.android.session.Session
 import dev.coda.android.session.SessionRepository
+import kotlinx.coroutines.flow.Flow
 
 /** Session-scoped optimistic ratings shared by album rows and the player. */
 class LibraryActions internal constructor(
@@ -16,6 +17,8 @@ class LibraryActions internal constructor(
         { sessions.isCurrent(session.token) }, { sessions.unauthorized(session.token) }, session.client::setRating)
     private val edits = OptimisticEdits(viewModelScope, current, unauthorized, writeRating)
     val ratings = edits.state
+    /** A rating the server refused; the stars have already gone back (BP-U-52). Told once, by the menu host's snackbar. */
+    val refused: Flow<String> = edits.refused
     fun rate(id: String, value: Int) = edits.set(id, value.coerceIn(0, 5))
 }
 

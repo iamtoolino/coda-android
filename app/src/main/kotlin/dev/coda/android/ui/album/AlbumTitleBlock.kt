@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -20,6 +21,7 @@ import dev.coda.android.ui.common.DetailType
 import dev.coda.android.ui.common.hiddenWhen
 import dev.coda.android.ui.common.ratingSemantics
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
@@ -126,7 +128,9 @@ internal fun artistHitUp(artistLine: Dp, artistTop: Dp): Dp = (MinTouch - artist
  */
 @Composable
 internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, artistTarget: String?, artist: (String) -> Unit,
-    titleModifier: Modifier, infoModifier: Modifier, covered: AlbumRowCover = AlbumRowCover(),
+    titleModifier: Modifier, infoModifier: Modifier,
+    /** The rating editor is open; held by the page, so a change of layout keeps it (BP-U-83). */
+    rate: Boolean, onRate: (Boolean) -> Unit, covered: AlbumRowCover = AlbumRowCover(),
     type: DetailType = DetailType.Phone, end: Dp = AlbumBlockEnd) {
     val density = LocalDensity.current
     val pageAlpha = LocalPageTextAlpha.current
@@ -146,20 +150,22 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
             DetailTitle(detail.name, type, titleModifier.semantics { heading(); traversalIndex = 0f }.testTag("albumTitle"))
             // The stars' invisible 82 × 48 touch area: from 12 dp before them to their end (the heart follows), from the block's bottom edge
             // up 48 dp (the artist line's top). Declared before the artist link, so where the two meet the link wins.
-            var rate by remember(detail.id) { mutableStateOf(false) }
+            val setRate by rememberUpdatedState(onRate)
             var starsX by remember { mutableFloatStateOf(Float.NaN) }
             val blockHeight = metaTop + metaLine + AlbumBlockGap
             // It is also the rating's one TalkBack node (Dana: the node has the touch bounds), read after the meta line.
             val ratings = dev.coda.android.ui.library.LocalLibraryActions.current
             val busy = ratings?.ratings?.collectAsState()?.value?.busy == true
             val rating = dev.coda.android.ui.library.currentRating(detail.id, detail.userRating)
-            if (!covered.meta && !starsX.isNaN()) Box(Modifier
-                .offset { IntOffset((starsX - RatingTouchSide.toPx()).roundToInt(), (blockHeight - MinTouch).coerceAtLeast(0.dp).roundToPx()) }
+            // starsX is the physical left edge, so the area is placed without mirroring; its extra side is the stars' start.
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            if (!covered.meta && !starsX.isNaN()) Box(Modifier.align(AbsoluteAlignment.TopLeft)
+                .absoluteOffset { IntOffset((starsX - if (rtl) 0f else RatingTouchSide.toPx()).roundToInt(), (blockHeight - MinTouch).coerceAtLeast(0.dp).roundToPx()) }
                 .size(RatingTouchSide + StarSize * 5, MinTouch)
                 .testTag("albumRatingTouch").semantics { traversalIndex = 3f }
                 .then(if (ratings == null) Modifier else Modifier.ratingSemantics("Album rating", rating, enabled = { !ratings.ratings.value.busy },
-                    rate = { ratings.rate(detail.id, it) }, onClick = { if (!busy) rate = true }, clickLabel = "Rate album"))
-                .pointerInput(Unit) { detectTapGestures { rate = true } })
+                    rate = { ratings.rate(detail.id, it) }, onClick = { if (!busy) setRate(true) }, clickLabel = "Rate album"))
+                .pointerInput(Unit) { detectTapGestures { setRate(true) } })
             // Artist link: painted as before; its hit rectangle also covers the lower part of the title row and half of the gap below.
             val linked = artistTarget != null && detail.isCompilation != true
             val up = artistHitUp(artistLine, artistTop)
@@ -183,11 +189,11 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
                     fontSize = 12.5.sp, lineHeight = MetaLineSp.sp, color = Text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.width(StarSize * 5).fillMaxHeight().onPlaced { starsX = it.positionInParent().x }
-                    .pointerInput(Unit) { detectTapGestures { rate = true } }
+                    .pointerInput(Unit) { detectTapGestures { setRate(true) } }
                     .then(if (covered.meta) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier.testTag("albumRatingHit"))) {
                     Column(Modifier.padding(top = share)) {
                         RatingControl(detail.id, detail.userRating ?: 0, "Album rating", accent.text, starSize = StarSize, compact = true,
-                            requested = rate, onDismiss = { rate = false }, showError = false, semantics = false)
+                            requested = rate, onDismiss = { setRate(false) }, semantics = false)
                     }
                 }
                 Box(Modifier.width(HeartWidth).fillMaxHeight()) {

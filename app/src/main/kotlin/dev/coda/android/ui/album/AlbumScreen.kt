@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.Alignment
@@ -37,7 +38,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import dev.coda.android.artwork.*
-import dev.coda.android.ui.shell.aboveDock
 import dev.coda.android.ui.theme.AccentState
 import dev.coda.android.ui.theme.SleeveFade
 import dev.coda.android.ui.theme.pageBackdrop
@@ -94,13 +94,6 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
     fun rootRect(coordinates: androidx.compose.ui.layout.LayoutCoordinates) =
         androidx.compose.ui.geometry.Rect(coordinates.positionInRoot(), androidx.compose.ui.geometry.Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()))
     val actionsEnabled = ready && songs.isNotEmpty()
-    val snackbar = remember { SnackbarHostState() }
-    // The header has no room for the rating's error line, so a failed save is told through the snackbar.
-    val ratingState = dev.coda.android.ui.library.LocalLibraryActions.current?.ratings?.collectAsState()?.value
-    val ratingFailed = ratingState?.failed == true && ratingState.failedId == detail.id
-    LaunchedEffect(ratingFailed, ratingState) {
-        if (ratingFailed) snackbar.replaceNotice("Couldn't save rating. Try again.")
-    }
     var playTop by remember(detail.id) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     var titleTop by remember(detail.id) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     // Document-space bottoms of the hero controls the opaque bar can cover (for TalkBack, see below).
@@ -153,13 +146,15 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
         Cover(modifier.graphicsLayer { alpha = if (stage?.covers(stagePage) == true) 0f else 1f }.framedArt()
             .onGloballyPositioned { stagePage.sleeve = rootRect(it) })
     }
+    // Above both layouts: rotating or folding between them keeps the rating editor open (BP-U-83).
+    var rate by rememberSaveable(detail.id) { mutableStateOf(false) }
     /** Title, artist, details and stars; the text stops [end] before the block's end. */
     @Composable fun TitleBlock(end: Dp, modifier: Modifier = Modifier) {
         Column(modifier) {
             AlbumInfo(detail, songs, accent, artistTarget, artist, Modifier.onPlaced { space.part("title", it) { top, bottom -> titleTop = top; titleBottom = bottom } }
                     .then(if (titleCovered) HideFromTalkBack else Modifier),
                 Modifier.onPlaced { space.part("info", it) { top, bottom -> infoTop = top; infoBottom = bottom } }
-                    .hiddenWhen(infoCovered), rowCover, type, end)
+                    .hiddenWhen(infoCovered), rate, { rate = it }, rowCover, type, end)
             // No download chip on the page; the ⋮ menu holds the state and the actions.
             // Never from the phone's copy, only from a live answer.
             dev.coda.android.ui.common.KeepOfflineSync("album/${detail.id}", songs, dev.coda.android.ui.offline.keepSyncFresh(state.loading, state.failed, onPhone), title = detail.name)
@@ -306,7 +301,6 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
             GlassIconButton({ menus?.album(detail) }, Modifier.padding(4.dp).testTag("albumMenu"), Color.Black.copy(alpha = .36f * (1f - surfaceAlpha))) { Icon(Icons.Default.MoreVert, "Album actions") }
         }
         }
-        dev.coda.android.ui.common.CodaSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).aboveDock())
         if (state.loading && state.page == null) DelayedProgress(true, Modifier.statusBarsPadding())
         if (wide == null) GlassIconButton(back, Modifier.statusBarsPadding().padding(4.dp).then(dev.coda.android.ui.common.PageHeader), Color.Black.copy(alpha = .36f * (1f - surfaceAlpha))) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")

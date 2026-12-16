@@ -40,6 +40,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import dev.coda.core.subsonic.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -98,6 +101,8 @@ class MenuActions(
     val openAlbum: (Album) -> Unit,
     val openArtist: (String) -> Unit,
     val rate: (String, Int) -> Unit,
+    /** A rating the server refused (album id), once; the stars have already gone back (BP-U-52). */
+    val ratingRefused: Flow<String> = emptyFlow(),
     val favourites: AlbumFavourites = AlbumFavourites(),
     val playlistChanged: (String) -> Unit,
     val playlistDeleted: (String) -> Unit,
@@ -155,11 +160,12 @@ fun ItemMenuHost(state: ItemMenuState, actions: MenuActions, fetcher: CoverArtFe
     // (Material's timeout runs in the host): they go with the sheet.
     LaunchedEffect(state.target == null, sheetSnackbar.currentSnackbarData) { if (state.target == null) sheetSnackbar.currentSnackbarData?.dismiss() }
     val sheetOpen = rememberUpdatedState(state.target != null)
-    LaunchedEffect(actions.favourites) {
-        actions.favourites.refused.collect {
-            launch { (if (sheetOpen.value) sheetSnackbar else pageSnackbar()).showNotice("Couldn't change the favourite. Try again.") }
-        }
+    // A refused rating or heart is told where it was changed: the open sheet, Now Playing or the page (BP-U-52).
+    suspend fun CoroutineScope.refusals(refused: Flow<String>, notice: String) = refused.collect {
+        launch { (if (sheetOpen.value) sheetSnackbar else pageSnackbar()).showNotice(notice) }
     }
+    LaunchedEffect(actions.favourites) { refusals(actions.favourites.refused, "Couldn't change the favourite. Try again.") }
+    LaunchedEffect(actions.ratingRefused) { refusals(actions.ratingRefused, "Couldn't save rating. Try again.") }
     // One playlist edit at a time, run in the host's scope: it outlives the sheet that started it (closing a sheet must
     // not cancel its request) and a second edit starts only after the first one has refreshed the page.
     val edits = remember { kotlinx.coroutines.sync.Mutex() }

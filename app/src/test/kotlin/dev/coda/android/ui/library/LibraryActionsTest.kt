@@ -12,6 +12,7 @@ class LibraryActionsTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try { block() } finally { Dispatchers.resetMain() }
     }
+    /** BP-U-52: a refused rating goes back and is told once, through [LibraryActions.refused]. */
     @Test fun optimisticEditSerializesRollsBackAndCanClear() = check {
         val gate = CompletableDeferred<Unit>()
         var fail = false
@@ -19,6 +20,8 @@ class LibraryActionsTest {
         val model = LibraryActions({ true }, {}, { id, rating ->
             calls += id to rating; gate.await(); if (fail) throw java.io.IOException()
         })
+        val refused = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.refused.collect { refused += it } }
         model.rate("album", 4)
         assertEquals(4, model.ratings.value.overrides["album"])
         assertTrue(model.ratings.value.busy)
@@ -27,12 +30,10 @@ class LibraryActionsTest {
         gate.complete(Unit); advanceUntilIdle()
         fail = true; model.rate("album", 5); advanceUntilIdle()
         assertEquals(4, model.ratings.value.overrides["album"])
-        assertTrue(model.ratings.value.failed)
-        assertEquals("album", model.ratings.value.failedId)
+        assertEquals(listOf("album"), refused)
         fail = false; model.rate("album", 0); advanceUntilIdle()
         assertEquals(0, model.ratings.value.overrides["album"])
-        assertFalse(model.ratings.value.failed)
-        assertNull(model.ratings.value.failedId)
+        assertEquals("a later save tells nothing again", listOf("album"), refused)
         // The rating given while the first was on its way went out after it.
         assertEquals("song" to 2, calls[1])
         assertEquals(2, model.ratings.value.overrides["song"])
@@ -54,8 +55,10 @@ class LibraryActionsTest {
         val model = LibraryActions({ current }, { fail("Stale response must not expire a new session") }, { _, _ ->
             gate.await(); throw SubsonicError.Unauthorized()
         })
+        val refused = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.refused.collect { refused += it } }
         model.rate("song", 2); runCurrent(); current = false
         gate.complete(Unit); advanceUntilIdle()
-        assertFalse(model.ratings.value.failed)
+        assertTrue(refused.isEmpty())
     }
 }
