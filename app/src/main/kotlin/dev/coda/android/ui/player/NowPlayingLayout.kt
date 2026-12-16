@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.sp
 import dev.coda.android.ui.common.PageSides
 import dev.coda.android.ui.common.TextInset
 import dev.coda.android.ui.common.TopRowInset
+import dev.coda.android.ui.common.WideTopRow
 import dev.coda.android.ui.common.WindowShape
 import dev.coda.android.ui.common.statusBarTop
 import dev.coda.android.ui.common.systemBottom
@@ -135,9 +136,12 @@ internal fun wideNowPlaying(shape: WindowShape, width: Dp, statusTop: Dp, safeBo
         val start = sides.start + (room - half * 2 - HalvesGap) / 2
         val top = bandTop + ((band - stage) / 2).coerceAtLeast(0.dp)
         val controlsTop = top + cover + HalfControlsGap
+        // Where the songs' text reaches under the Queue button in the top end corner, their heading starts below it.
+        val underQueue = start + half * 2 + HalvesGap > width - sides.end - TopRowClear
+        val songsTop = if (underQueue) maxOf(top, statusTop + WideTopRow + 8.dp) else top
         return WideNowPlaying(WindowShape.TabletLandscape, cover, start + (half - cover) / 2, top,
             WideNowPlaying.Area(start - TextInset, controlsTop, half + TextInset * 2, (safeBottom - controlsTop).coerceAtLeast(0.dp)),
-            songs = WideNowPlaying.Area(start + half + HalvesGap - TextInset, top, half + TextInset * 2, stage), upNext = false)
+            songs = WideNowPlaying.Area(start + half + HalvesGap - TextInset, songsTop, half + TextInset * 2, stage - (songsTop - top)), upNext = false)
     }
 
     fun stacked(): WideNowPlaying {

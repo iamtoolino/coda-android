@@ -32,8 +32,6 @@ import dev.coda.android.ui.theme.AccentState
 import kotlin.math.roundToInt
 
 private val RailWidth = 64.dp
-/** How far the rail slides out to the start as Now Playing opens. */
-private val RailSlide = 72.dp
 /** The tabs: 4 and five of 48. */
 private val RailTabs = 244.dp
 /** With the hairline (8), the cover (44), its gap and progress line (8 in the 52 target), play/pause (48) and 4 at the foot. */
@@ -83,9 +81,12 @@ internal fun railGeometry(): RailGeometry? {
     return railGeometry(statusBarTop(), size.height - systemBottom(), systemSafeSides().start)
 }
 
-/** Slides the rail out to the start as Now Playing opens ([progress] 0 to 1, read in the graphics layer). */
-internal fun Modifier.railSlide(rtl: Boolean, progress: () -> Float) = graphicsLayer {
-    translationX = RailSlide.toPx() * progress() * if (rtl) 1f else -1f
+/**
+ * Slides the [rail] out past the start edge as Now Playing opens ([progress] 0 to 1, read in the graphics layer): by its
+ * own start inset and width, so a cutout or side bar before it leaves none of it on screen.
+ */
+internal fun Modifier.railSlide(rail: RailGeometry, rtl: Boolean, progress: () -> Float) = graphicsLayer {
+    translationX = (rail.start + RailWidth).toPx() * progress() * if (rtl) 1f else -1f
 }
 
 /**

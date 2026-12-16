@@ -32,10 +32,14 @@ import dev.coda.android.ui.theme.AccentState
 import dev.coda.core.library.TrackListPresentation
 
 /**
- * Two lines of the error's text at any font size, and never less than the stars' 48 dp touch height, with margins unless
- * [compact].
+ * The [ErrorLine]'s heading and two lines of its reason at any font size, and never less than the stars' 48 dp touch
+ * height, with margins unless [compact]. Each line is converted on its own: with a non-linear font scale the sum of sp
+ * is not the sum of the dp.
  */
-internal fun Density.statusLineHeight(compact: Boolean): Dp = if (compact) maxOf(48.dp, 52.sp.toDp()) else maxOf(64.dp, 52.sp.toDp() + 8.dp)
+internal fun Density.statusLineHeight(compact: Boolean): Dp {
+    val error = 18.sp.toDp() + 16.sp.toDp() * 2 + 2.dp
+    return if (compact) maxOf(48.dp, error) else maxOf(64.dp, error + 8.dp)
+}
 
 /**
  * The line between the song's names and its waveform: the album's stars and heart and the format, or in their place why nothing

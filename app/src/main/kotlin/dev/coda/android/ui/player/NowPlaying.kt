@@ -313,9 +313,9 @@ internal fun Transport(controller: MediaController, revision: Int, accent: Accen
         }
         IconButton(onClick = { controller.seekToPreviousMediaItem() }, reveal.size(56.dp)) { Icon(Icons.Default.SkipPrevious, "Previous song", Modifier.size(38.dp)) }
         val radius by animateDpAsState(if (controller.isPlaying) play / 3 else play / 2, tween(300), label = "Play shape")
-        // Keep the existing seek-buffering footprint; the waiting ring overlays the normal button.
+        // The buffering and waiting ring overlays the button at its own size: nothing around it moves (BP-U-12).
         var playEnd by remember { mutableStateOf(Rect.Zero) }
-        Box(Modifier.size(if (buffering && !waiting) play + 6.dp else play)
+        Box(Modifier.size(play)
             .then(if (playFrom == null) Modifier else Modifier.onGloballyPositioned { playEnd = it.boundsInRoot() }.graphicsLayer {
                 // Spec M3 `play-button`: opaque from the start, from the album's 64 dp button to its own place and size. The
                 // button and its buffering ring move together, about their shared centre (the button's).

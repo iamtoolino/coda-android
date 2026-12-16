@@ -42,7 +42,7 @@ internal fun ArtistCreditLine(
             val modifier = if (id == null) Modifier else Modifier.testTag("nowPlayingArtist-$id")
                 .clickable(onClickLabel = "Open artist ${segment.text}") { open(id) }
             Text(segment.text, if (id == null) modifier else modifier.then(Modifier.weight(segment.text.length.toFloat().coerceAtLeast(1f), fill = false)),
-                color = color, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                color = color, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = ArtistLine, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }

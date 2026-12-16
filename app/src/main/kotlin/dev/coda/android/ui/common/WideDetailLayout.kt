@@ -52,6 +52,9 @@ internal data class DetailType(val titleSp: Float, val titleLineSp: Float, val l
 /** The folded dock's height, kept free under a fixed cover where the window is too short for the rail (BP-U-82). */
 private val FoldedDock = 64.dp
 
+/** The open dock with the player (112) on its 4 dp margin, kept free under a fixed cover in large landscape windows. */
+private val OpenDock = 116.dp
+
 /**
  * An album, playlist or artist page wider than phone portrait (BP-U-81). In the landscape shapes ([beside]) the framed
  * cover stays at the start and only the column at the end scrolls; in tablet portrait the cover heads the page, the title
@@ -97,7 +100,8 @@ internal fun wideDetail(shape: WindowShape, width: Dp, statusTop: Dp, safeBottom
     val fitsHeight = when (shape) {
         WindowShape.TabletPortrait -> largest
         WindowShape.PhoneLandscape -> safeBottom - top - 16.dp - if (rail) 0.dp else FoldedDock
-        else -> safeBottom - top - 16.dp
+        // The dock folds only while the list scrolls, so the cover stays clear of it open.
+        else -> safeBottom - top - 16.dp - OpenDock
     }
     val fitsWidth = (width - sides.start - sides.end - gap) / 2
     return WideDetail(shape, minOf(largest, fitsHeight, fitsWidth).coerceAtLeast(0.dp), top, sides.start, sides.end, gap)

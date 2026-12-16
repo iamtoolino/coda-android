@@ -30,7 +30,13 @@ class WideDetailTest {
         assertEquals("a 52 dp status bar", 272.dp, wide(915.dp, 412.dp, status = 52.dp, rail = true)!!.art)
         assertEquals("a button bar below", 276.dp, wide(915.dp, 412.dp, bottom = 48.dp, rail = true)!!.art)
         assertEquals(248.dp, wide(800.dp, 360.dp, rail = true)!!.art)
-        assertEquals("a window split over the height", 362.dp, wide(1000.dp, 490.dp)!!.art)
+        assertEquals("a window split over the height", 246.dp, wide(1000.dp, 490.dp)!!.art)
+    }
+
+    /** In a short large landscape window the open dock (116 dp with its margin) stands under the cover, not over it. */
+    @Test fun theOpenDockDoesNotCoverThePictureInLargeLandscape() = wide(1000.dp, 490.dp)!!.run {
+        assertEquals(WindowShape.TabletLandscape, shape)
+        assertTrue(top + art + 16.dp <= 466.dp - 116.dp)
     }
 
     /** Without room for the rail the folded dock stands under the cover. */

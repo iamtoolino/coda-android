@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.coda.android.ui.common.PageSides
+import dev.coda.android.ui.common.TextInset
 import dev.coda.android.ui.common.WindowShape
 import dev.coda.android.ui.common.windowShape
 import dev.coda.android.ui.player.WideNowPlaying.Area
@@ -77,6 +78,15 @@ class NowPlayingLayoutTest {
         for (width in listOf(711.dp, 640.dp)) wide(width, 720.dp)!!.run { assertEquals(WindowShape.TabletPortrait, shape); assertNull(songs) }
     }
 
+    /** BP-U-92: in a narrow large landscape window the songs' heading starts below the Queue button, not under it. */
+    @Test fun theSongsClearTheQueueButton() {
+        wide(740.dp, 600.dp)!!.songs!!.run {
+            assertTrue("the text reaches into the button's corner", start + width - TextInset > 740.dp - TopRowClear)
+            assertEquals("8 below the 48 dp button under the status bar", 80.dp, top)
+        }
+        assertEquals("a wide window keeps the songs level with the cover", Area(656.dp, 41.dp, 480.dp, 718.dp), wide(1280.dp, 800.dp)!!.songs)
+    }
+
     @Test fun largePortraitStacksTheCoverOverPortraitsControls() {
         wide(800.dp, 1280.dp)!!.run {
             assertEquals(480.dp, cover)
@@ -99,6 +109,7 @@ class NowPlayingLayoutTest {
             assertTrue("controls' height $at", controls.top + (if (compact) normal.compact else normal.portrait) <= height.dp - 24.dp)
             assertTrue("a cover worth the name $at", cover >= 160.dp)
             songs?.let { assertTrue("songs $at", it.start >= controls.start + controls.width && it.start + it.width <= width.dp && it.top + it.height <= height.dp - 24.dp) }
+            songs?.let { assertTrue("songs clear of the Queue button $at", it.top >= status + 56.dp || it.start + it.width - TextInset <= width.dp - TopRowClear) }
         }
     }
 

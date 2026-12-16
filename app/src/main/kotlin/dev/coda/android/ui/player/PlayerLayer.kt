@@ -346,7 +346,7 @@ internal fun PlayerLayer(
                 }
             }
         }
-        val dock = PlayerDock(if (rail != null) Modifier.railSlide(rtl) { progress.value }
+        val dock = PlayerDock(if (rail != null) Modifier.railSlide(rail, rtl) { progress.value }
             else Modifier.onSizeChanged { classicDockHeight = with(density) { it.height.toDp() } }
                 .graphicsLayer { translationY = classicDockHeight.toPx() * (progress.value * 2).coerceAtMost(1f) })
         val miniSlot: @Composable () -> Unit = {
