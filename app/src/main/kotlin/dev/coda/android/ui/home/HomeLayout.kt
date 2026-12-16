@@ -21,8 +21,8 @@ internal data class HomeLayout(
 ) {
     val recentPaging get() = ShelfPaging(1 + wallColumns * ROWS, (wallColumns + 2) * ROWS, wallColumns, lead = 1)
     val addedPaging get() = ShelfPaging(addedColumns, addedColumns, addedColumns)
-    val favouritePaging get() = (favouriteColumns * ROWS).let { ShelfPaging(it, it, favouriteColumns) }
-    val playlistPaging get() = (playlistColumns * playlistRows).let { ShelfPaging(it, it, 1) }
+    val favouritePaging get() = (favouriteColumns * ROWS).let { ShelfPaging(it, it) }
+    val playlistPaging get() = (playlistColumns * playlistRows).let { ShelfPaging(it, it) }
 
     companion object {
         /** The rows of Recently Played and Favourites. */
@@ -58,10 +58,10 @@ internal data class HomeLayout(
 
 /**
  * A paged shelf: [first] items on page 1, [size] on every later page, [row] in a row of page 1, after the [lead] items
- * that stand beside the rows. At most [MAX_PAGES] pages (BP-U-61).
+ * that stand beside the rows; only [shown] reads those two. At most [MAX_PAGES] pages (BP-U-61).
  */
-internal data class ShelfPaging(val first: Int, val size: Int, val row: Int, val lead: Int = 0) {
-    /** How many of [available] items an album shelf shows: whole pages; under one page whole rows; under one row all. */
+internal data class ShelfPaging(val first: Int, val size: Int, val row: Int = 1, val lead: Int = 0) {
+    /** How many of [available] items Recently Played and Recently Added show: whole pages; under one page whole rows; under one row all. */
     fun shown(available: Int): Int {
         val beside = available - lead
         return when {
@@ -71,8 +71,8 @@ internal data class ShelfPaging(val first: Int, val size: Int, val row: Int, val
         }
     }
 
-    /** How many of [available] items a list shelf shows: its last page may be partly filled. */
-    fun shownInList(available: Int): Int = min(available, first + (MAX_PAGES - 1) * size)
+    /** How many of [available] items Favourites and Playlists show: the last page may be partly filled. */
+    fun shownWithPartPage(available: Int): Int = min(available, first + (MAX_PAGES - 1) * size)
 
     fun pages(items: Int): Int = if (items <= 0) 0 else 1 + (max(0, items - first) + size - 1) / size
     fun firstItem(page: Int): Int = if (page <= 0) 0 else first + (page - 1) * size

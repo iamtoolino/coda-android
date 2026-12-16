@@ -55,7 +55,7 @@ internal fun RecentlyPlayedShelf(albums: List<Album>, resume: Map<String, Resume
                 AlbumCover(HomeList.RECENTLY_PLAYED, album, actions, modifier, resume = resume[album.id]) }
             if (page == 0) key(items.first().id) { cell(items.first(), Modifier.size(layout.lead)) }
             CoverRows(if (page == 0) items.drop(1) else items, if (page == 0) layout.wallColumns else layout.wallColumns + 2,
-                layout.tile, HomeLayout.WallGap, HomeLayout.WallGap, cell)
+                layout.tile, HomeLayout.WallGap, HomeLayout.WallGap, cell = cell)
         }
     }
 
@@ -83,11 +83,12 @@ internal fun RecentlyAddedShelf(albums: List<Album>, playingAlbumId: String?, ac
         }
     }
 
-/** Two rows of covers. */
+/** Two rows of covers; a partly filled later page keeps the height of two. */
 @Composable
 internal fun FavouritesShelf(albums: List<Album>, playingAlbumId: String?, actions: ShelfActions) =
-    Shelf(HomeList.FAVOURITES, albums, actions, HomeLayout::favouritePaging) { layout, _, items ->
-        CoverRows(items, layout.favouriteColumns, layout.favouriteCover, HomeLayout.FavouriteGap, HomeLayout.FavouriteRowGap) { album, modifier ->
+    Shelf(HomeList.FAVOURITES, albums, actions, HomeLayout::favouritePaging, ShelfPaging::shownWithPartPage) { layout, page, items ->
+        CoverRows(items, layout.favouriteColumns, layout.favouriteCover, HomeLayout.FavouriteGap, HomeLayout.FavouriteRowGap,
+            minRows = if (page == 0) 1 else HomeLayout.ROWS) { album, modifier ->
             AlbumCover(HomeList.FAVOURITES, album, actions, modifier, playing = album.id == playingAlbumId)
         }
     }
@@ -95,7 +96,7 @@ internal fun FavouritesShelf(albums: List<Album>, playingAlbumId: String?, actio
 /** Rows in one or two columns. The rows are list items with a margin of their own, which the page's margin already covers. */
 @Composable
 internal fun PlaylistsShelf(playlists: List<Playlist>, actions: ShelfActions, open: (Playlist) -> Unit) =
-    Shelf(HomeList.PLAYLISTS, playlists, actions, HomeLayout::playlistPaging, ShelfPaging::shownInList, inset = PlaylistRowMargin) { layout, _, items ->
+    Shelf(HomeList.PLAYLISTS, playlists, actions, HomeLayout::playlistPaging, ShelfPaging::shownWithPartPage, inset = PlaylistRowMargin) { layout, _, items ->
         Row(horizontalArrangement = Arrangement.spacedBy(HomeLayout.PlaylistGap - PlaylistRowMargin * 2)) {
             Cells(items.chunked(layout.playlistRows), layout.playlistColumns, { it.first().id }) { column, modifier ->
                 Column(modifier) {
@@ -131,8 +132,8 @@ private fun <T> Shelf(list: HomeList, items: List<T>, actions: ShelfActions, pag
         val pager = rememberShelfPager(pages, shown.size)
         Column {
             ShelfHeading(list, pager, actions)
-            // The pager runs to the screen's edges, so a turning page isn't cut off at the margin. A list's pages are all
-            // measured: its last one may be shorter and must not change the height.
+            // The pager runs to the screen's edges, so a turning page isn't cut off at the margin. A shorter last
+            // page must not change the height: Playlists' pages are all measured, Favourites fills up its rows ([CoverRows]).
             HorizontalPager(pager, contentPadding = PaddingValues(start = actions.sides.start - inset, end = actions.sides.end - inset),
                 pageSpacing = maxOf(actions.sides.start, actions.sides.end),
                 verticalAlignment = Alignment.Top, beyondViewportPageCount = if (inset > 0.dp) ShelfPaging.MAX_PAGES else 0) { index ->
@@ -200,11 +201,13 @@ private fun <T> RowScope.Cells(items: List<T>, columns: Int, id: (T) -> String, 
 }
 
 @Composable
-private fun CoverRows(albums: List<Album>, columns: Int, cover: Dp, gap: Dp, rowGap: Dp, cell: @Composable (Album, Modifier) -> Unit) =
+private fun CoverRows(albums: List<Album>, columns: Int, cover: Dp, gap: Dp, rowGap: Dp, minRows: Int = 1, cell: @Composable (Album, Modifier) -> Unit) =
     Column(verticalArrangement = Arrangement.spacedBy(rowGap)) {
-        albums.chunked(columns).forEach { row ->
+        val rows = albums.chunked(columns)
+        rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) { Cells(row, columns, Album::id) { album, modifier -> cell(album, modifier.height(cover)) } }
         }
+        repeat(minRows - rows.size) { Spacer(Modifier.height(cover)) }
     }
 
 /** A cover without text or rating badge, read as "title, artist" and, offline, how much of it is on the phone. */

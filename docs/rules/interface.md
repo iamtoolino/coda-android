@@ -43,7 +43,7 @@
 | ID | Rule |
 |---|---|
 | BP-U-60 | A shelf's heading opens the full list in the same order. An empty shelf isn't shown. |
-| BP-U-61 | Album shelves move by whole pages, at most four, and fill the width in every layout, as the card for another device's queue does. No cover is cut off, and an incomplete last page or second row is left to the full list. A shelf has a gap only when there are too few albums to fill it. |
+| BP-U-61 | Shelves move by whole pages, at most four, and fill the width in every layout, as the card for another device's queue does. No cover is cut off. Favourites and Playlists may end on a partly filled page; a later page keeps the shelf's height. Recently Played and Recently Added leave an incomplete last page or second row to the full list, and have a gap only when there are too few albums to fill them. |
 | BP-U-62 | The playing album isn't shown in Home's Recently Played. Other shelves keep it and mark it. |
 | BP-U-63 | An album that can be resumed shows its progress on its cover in Recently Played. |
 

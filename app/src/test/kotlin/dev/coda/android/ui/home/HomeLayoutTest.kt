@@ -45,9 +45,9 @@ class HomeLayoutTest {
     }
 
     private val widths = listOf(328, 380, 572, 688, 720, 771, 803, 1200)
-    /** What an album shelf shows of 0, 1, a row less one, a row, a page and all 66 albums: whole rows and whole pages. */
+    /** What Recently Played and Recently Added show of 0, 1, a row less one, a row, a page and all 66 albums: whole rows and whole pages. */
     @Test fun aGapOnlyWhereThereAreTooFewAlbums() {
-        for (width in widths) for (paging in layout(width).run { listOf(recentPaging, addedPaging, favouritePaging) }) paging.run {
+        for (width in widths) for (paging in layout(width).run { listOf(recentPaging, addedPaging) }) paging.run {
             assertEquals(0, shown(0)); assertEquals(0, pages(shown(0)))
             assertEquals(1, shown(1))
             assertEquals("less than a row: all of it", lead + row - 1, shown(lead + row - 1))
@@ -76,8 +76,22 @@ class HomeLayoutTest {
         assertEquals("an empty shelf", 17, anchorAfterChange(17, current = 2, pages = 0))
     }
 
+    /** Eight on a page: the ninth favourite begins the second. */
+    @Test fun favouritesMayEndOnAPartlyFilledPage() = layout(380).favouritePaging.run {
+        assertEquals(listOf(0, 1, 5, 8, 9, 31, 32, 32), listOf(0, 1, 5, 8, 9, 31, 32, 40).map(::shownWithPartPage))
+        assertEquals(listOf(0, 1, 1, 1, 2, 4, 4), listOf(0, 1, 5, 8, 9, 31, 32).map(::pages))
+        assertEquals(8..15, items(1))
+        for (width in widths + 100) layout(width).favouritePaging.run {
+            for (favourites in 1..5 * size) {
+                val shown = shownWithPartPage(favourites)
+                assertEquals(minOf(favourites, 4 * first), shown)
+                assertTrue("$favourites at $width dp", pages(shown) in 1..4 && items(pages(shown) - 1).first < shown)
+            }
+        }
+    }
+
     @Test fun playlistsMayEndOnAPartlyFilledPage() = layout(380).playlistPaging.run {
-        assertEquals(listOf(0, 3, 6, 16, 16), listOf(0, 3, 6, 16, 40).map(::shownInList))
+        assertEquals(listOf(0, 3, 6, 16, 16), listOf(0, 3, 6, 16, 40).map(::shownWithPartPage))
         assertEquals(listOf(0, 1, 2, 4), listOf(0, 3, 6, 16).map(::pages))
         assertEquals(4..7, items(1))
     }
