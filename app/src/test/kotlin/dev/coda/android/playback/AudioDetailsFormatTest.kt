@@ -85,6 +85,11 @@ class AudioDetailsFormatTest {
         // A server that ignored format=opus: stored as .opus but decodes as FLAC, so the original's values count.
         assertEquals("FLAC 24/96", chip(input(source = TrackSource.CachedFile("/cache/0123abcd.opus"), engine = flac, bits = 24, hz = 96_000)))
         assertEquals("FLAC 24/96", chip(input(source = TrackSource.Remote("s", StreamFormat.OPUS_128), engine = flac, bits = 24, hz = 96_000)))
+        // BP-U-72: a WAV or AIFF original for an Opus request decodes to PCM and is named by its file type, not "Opus".
+        for (source in listOf(TrackSource.Remote("s", StreamFormat.OPUS_128), TrackSource.CachedFile("/cache/0123abcd.opus"))) {
+            assertEquals("WAV 16/44.1", chip(input(source = source, engine = engine("audio/raw", 1_411_200), suffix = "wav", bits = 16, hz = 44_100)))
+            assertEquals("AIFF 24/96", chip(input(source = source, engine = engine("audio/raw", null), suffix = "aif", bits = 24, hz = 96_000)))
+        }
     }
 
     @Test fun lossyWithUnknownBitrateShowsJustTheCodec() {

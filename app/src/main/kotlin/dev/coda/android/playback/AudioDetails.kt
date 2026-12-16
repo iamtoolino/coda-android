@@ -53,8 +53,8 @@ object AudioDetailsFormat {
         return input.serverBitRateKbps?.takeIf { it > 0 }
     }
 
-    // WAV and AIFF decode to raw PCM: the file type names them.
-    private fun codec(input: AudioDetailsInput) = (codecName(input.engine?.codecMime)?.takeIf { it != "PCM" || input.serverSuffix == null }
+    // WAV and AIFF decode to raw PCM: the file type names them, also where the server sent one for an Opus request.
+    private fun codec(input: AudioDetailsInput) = (codecName(input.engine?.codecMime)?.let { if (it == "PCM") input.serverSuffix?.uppercase() ?: it else it }
         ?: if (input.source?.transcodeFormat != null) "Opus" else input.serverSuffix?.uppercase() ?: "Unknown")
         .let { if (it == "AIF") "AIFF" else it }
 

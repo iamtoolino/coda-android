@@ -35,12 +35,17 @@ class NetworkMonitor(
     // --- The cache and playback reading. From the callbacks' own values: while Android blocks the network for Coda,
     // `activeNetwork` is null, so asking the system would turn every block and unblock into a network switch.
     private fun read(): NetworkState = NetworkPresence.state(NetworkPresence.link(caps), underlying.link)
-    /** Identifies the default network and its transports; changes only on a real switch, not on RSSI or bandwidth updates. */
+    /** Handovers of the network under a VPN default: one is a real switch even between networks with equal links (BP-C-9). */
+    private var underlayHandovers = 0
+    /**
+     * Identifies the default network and its transports, and under a VPN the handovers beneath it; changes only on a real
+     * switch, not on RSSI or bandwidth updates.
+     */
     private fun readIdentity(): String {
         val network = current ?: return "none"
         val transports = listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_ETHERNET,
             NetworkCapabilities.TRANSPORT_VPN).filter { caps?.hasTransport(it) == true }
-        return "${network.networkHandle}/$transports"
+        return "${network.networkHandle}/$transports/$underlayHandovers"
     }
     @Volatile var identity: String = readIdentity(); private set
     private val mutable = MutableStateFlow(read())
@@ -138,9 +143,12 @@ class NetworkMonitor(
     }
     init {
         underlying.start {
-            // Under a VPN default the underlay's handover is the real network change (the VPN itself stays).
-            val came = update(switched(it, NetworkPresence.link(caps)?.vpn == true))
-            if (it.link) changed()
+            // Under a VPN default the underlay's handover is the real network change (the VPN itself stays): playback and
+            // the read-ahead retry at once ([switches]), also between two networks with equal links (BP-C-9, BP-C-10).
+            val handover = switched(it, NetworkPresence.link(caps)?.vpn == true)
+            if (handover) underlayHandovers++
+            val came = update(handover)
+            if (it.link || handover) changed()
             if (came) { available.tryEmit(Unit); recovered.tryEmit(Unit) }
         }
         manager.registerDefaultNetworkCallback(callback, NetworkPresence.handler)
