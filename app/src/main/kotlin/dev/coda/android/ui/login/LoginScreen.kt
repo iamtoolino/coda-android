@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import dev.coda.android.ui.common.kickerStyle
+import dev.coda.android.ui.common.pageSemantics
 import dev.coda.android.CodaApp
 import dev.coda.android.R
 import dev.coda.android.session.*
@@ -260,7 +261,7 @@ fun LoginScreen(repository: SessionRepository) {
     noticeVisibility.targetState = notice != null
     val noticeSettled = noticeVisibility.isIdle && noticeVisibility.currentState
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Base).testTag("loginScreen")
+    BoxWithConstraints(Modifier.fillMaxSize().background(Base).pageSemantics("Sign in").testTag("loginScreen")
         // A tap on the background closes the keyboard (focus is cleared, the motion plays in reverse). A field's own tap
         // also reaches this detector, so taps on the (lifted) form are left alone.
         .pointerInput(Unit) { detectTapGestures { at ->

@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.coda.android.ui.common.pageColumnSides
+import dev.coda.android.ui.common.pageSemantics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -33,7 +34,7 @@ fun LicenceScreen(back: () -> Unit) {
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sides = pageColumnSides(maxWidth)
-        Column(Modifier.fillMaxSize().statusBarsPadding().testTag("licences")) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().pageSemantics("Licences").testTag("licences")) {
             Row(Modifier.padding(start = sides.start, end = sides.end), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Text("Licences", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)

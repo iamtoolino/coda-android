@@ -52,6 +52,13 @@ internal fun rememberBuffering(controller: MediaController, revision: Int): Bool
     return shown && now
 }
 
+/** The mini player's and the rail player's TalkBack actions (BP-U-21): play or retry, next, previous, the queue. */
+private fun playerActions(controller: MediaController, waiting: Boolean, playing: Boolean, onQueue: () -> Unit) = listOf(
+    CustomAccessibilityAction(if (waiting) "Retry now" else if (playing) "Pause" else "Play") { controller.retryOrTogglePlayback(); true },
+    CustomAccessibilityAction("Next song") { controller.seekToNextMediaItem(); true },
+    CustomAccessibilityAction("Previous song") { controller.seekToPreviousMediaItem(); true },
+    CustomAccessibilityAction("Open queue") { onQueue(); true })
+
 @Composable
 internal fun MiniPlayer(controller: MediaController, revision: Int, fetcher: CoverArtFetcher, accent: AccentState,
     onOpen: () -> Unit = {}, onQueue: () -> Unit = {}, modifier: Modifier = Modifier,
@@ -69,10 +76,7 @@ internal fun MiniPlayer(controller: MediaController, revision: Int, fetcher: Cov
         .fillMaxWidth().testTag("miniPlayer")
         .semantics {
             contentDescription = "Now playing: $title by $artist"
-            customActions = listOf(CustomAccessibilityAction(if (waiting) "Retry now" else if (playing) "Pause" else "Play") { controller.retryOrTogglePlayback(); true },
-                CustomAccessibilityAction("Next song") { controller.seekToNextMediaItem(); true },
-                CustomAccessibilityAction("Previous song") { controller.seekToPreviousMediaItem(); true },
-                CustomAccessibilityAction("Open queue") { onQueue(); true })
+            customActions = playerActions(controller, waiting, playing, onQueue)
         },
         shape = RoundedCornerShape(16.dp), color = Color.Transparent) {
         Box {
@@ -98,17 +102,22 @@ internal fun RailPlayer(controller: MediaController, revision: Int, fetcher: Cov
     onOpen: () -> Unit, onQueue: () -> Unit) {
     val metadata = controller.mediaMetadata
     val progress = rememberPlaybackProgress(controller, revision)
+    val waiting = controller.sessionExtras.getBoolean("waiting")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // A 52 dp touch target with the 44 dp cover at its top, 3 dp, and the progress line.
         Column(Modifier.size(52.dp).clip(RoundedCornerShape(RailCoverRadius))
             .combinedClickable(onClick = onOpen, onClickLabel = "Open player", onLongClick = onQueue, onLongClickLabel = "Open queue")
-            .semantics { contentDescription = "Now playing: ${metadata.title?.toString().orEmpty()} by ${metadata.artist?.toString().orEmpty()}" }
+            .semantics {
+                contentDescription = "Now playing: ${metadata.title?.toString().orEmpty()} by ${metadata.artist?.toString().orEmpty()}"
+                // Also where the rail has no room for play/pause.
+                customActions = playerActions(controller, waiting, controller.isPlaying, onQueue)
+            }
             .testTag("railPlayer"), horizontalAlignment = Alignment.CenterHorizontally) {
             CoverImage(fetcher, metadata.extras?.getString("coverArtId"), Modifier.size(44.dp).testTag("railCover").clip(RoundedCornerShape(RailCoverRadius)))
             // Without play/pause it lies in the capsule's round end, which is narrower.
             ProgressLine(progress, controller, accent, Modifier.padding(top = 3.dp).width(if (pause) 44.dp else 32.dp).height(2.dp))
         }
-        if (pause) PlayPause(controller, revision, accent, controller.sessionExtras.getBoolean("waiting"))
+        if (pause) PlayPause(controller, revision, accent, waiting)
     }
 }
 

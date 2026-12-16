@@ -250,7 +250,7 @@ internal fun PlaylistScreen(state: CollectionState, fetcher: CoverArtFetcher, ac
             if (page != null) Cover(modifier, Modifier.fillMaxSize().framedArt())
             else if (state.loading) Skeleton(modifier.testTag("playlistSkeleton"))
         }
-        Box(Modifier.fillMaxSize().then(dev.coda.android.ui.common.pageSemanticsOf("Playlist")).testTag("playlistScreen")) {
+        Box(Modifier.fillMaxSize().then(dev.coda.android.ui.common.pageSemanticsOf(title.display.ifEmpty { "Playlist" })).testTag("playlistScreen")) {
             if (state.loading && page == null) DelayedProgress(true, Modifier.statusBarsPadding())
             // The list starts below the top row, so nothing scrolls under Back and ⋮.
             WideDetailLayout(wide, back, { page?.let { menus?.playlist(it.playlist) } }, "Playlist actions", "playlistMenu", menuEnabled = page != null, art = art) {
@@ -275,7 +275,7 @@ internal fun PlaylistScreen(state: CollectionState, fetcher: CoverArtFetcher, ac
     }
     Box(Modifier.fillMaxSize()) {
         CollapsedBarSurface(accent, barAlpha, "playlistPinnedSurface")
-        Column(Modifier.fillMaxSize().statusBarsPadding().then(dev.coda.android.ui.common.pageSemanticsOf("Playlist")).testTag("playlistScreen")) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().then(dev.coda.android.ui.common.pageSemanticsOf(title.display.ifEmpty { "Playlist" })).testTag("playlistScreen")) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Add
 import dev.coda.android.ui.common.NoticeAction
 import dev.coda.android.ui.common.replaceNotice
 import dev.coda.android.ui.common.showNotice
+import dev.coda.android.ui.common.decorative
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -387,7 +388,7 @@ private fun ArtistSheet(target: MenuTarget.ArtistTarget, context: Context) {
             Box(modifier.clip(CircleShape).background(sheetColors.fill.copy(alpha = .35f)), contentAlignment = Alignment.Center) {
                 // The artist's image as the artist page shows it; initials only without one (or when it fails to load).
                 val initials: @Composable BoxScope.() -> Unit = {
-                    Text(dev.coda.android.ui.library.initials(artist.name), Modifier.align(Alignment.Center), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MenuText1)
+                    Text(dev.coda.android.ui.library.initials(artist.name), Modifier.align(Alignment.Center).decorative(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MenuText1)
                 }
                 if (photo != null) CoverImage(context.fetcher, photo, Modifier.fillMaxSize().testTag("artistSheetImage"), missing = initials) else initials()
             } } },

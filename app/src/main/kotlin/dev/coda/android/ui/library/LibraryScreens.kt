@@ -4,7 +4,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -49,15 +48,6 @@ import kotlinx.coroutines.launch
 
 @Composable internal fun Heading(text: String) {
     Text(text, Modifier.padding(vertical = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-}
-
-@Composable private fun Avatar(artist: Artist, fetcher: CoverArtFetcher, modifier: Modifier = Modifier, accent: AccentState? = null) {
-    Box(modifier.size(80.dp).clip(CircleShape).background(accent?.container ?: MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-        val initialsText: @Composable BoxScope.() -> Unit = {
-            Text(artist.name.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }, Modifier.align(Alignment.Center).decorative(), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = accent?.text ?: MaterialTheme.colorScheme.onSecondaryContainer)
-        }
-        if (artist.coverArt != null) CoverImage(fetcher, artist.coverArt, Modifier.fillMaxSize(), missing = initialsText) else initialsText()
-    }
 }
 
 @Composable private fun LoadState(state: LibraryState, retry: () -> Unit, message: String = "Couldn't load artists") {
@@ -157,7 +147,7 @@ internal fun searchedText(old: TextFieldValue, new: TextFieldValue): String? = n
                     item { LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         items(state.results.artists, key = { it.id }) { artist -> Column(Modifier.width(88.dp).testTag("result-artist-${artist.id}").combinedClickable(onClick = { openArtist(artist) },
                             onLongClick = { menus?.artist(artist) }, onLongClickLabel = "Artist actions"), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Avatar(artist, fetcher, accent = accent); Match(artist.name, state.query, accent)
+                            ArtistAvatar(artist, fetcher, 80.dp, accent); Match(artist.name, state.query, accent)
                         } }
                     } }
                 }
