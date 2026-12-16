@@ -58,6 +58,7 @@
 | ID | Rule |
 |---|---|
 | BP-U-65 | The Albums list has headings that follow the sort: letters for Title, periods for Recently Added and Recently Played, years for Recent Releases, play counts for Most Played, stars for Top Rated. Favourites and Random have none. |
+| BP-U-66 | The Albums and Playlists sorts are chosen from one button that names the current one. Its sheet lists every sort; Albums has two groups: all albums, and lists of the albums played, rated or marked as favourite. |
 
 ## Now Playing
 

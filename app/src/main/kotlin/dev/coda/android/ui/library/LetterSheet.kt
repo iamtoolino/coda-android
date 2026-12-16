@@ -106,7 +106,7 @@ private val JumpTarget = SemanticsPropertyKey<Unit>("JumpTarget")
 /** After the sheet's dismissal: its window is removed and TalkBack has settled on the list window. */
 private const val JumpFocusDelayMs = 600L
 
-private val SheetColor = Color(0xFF131518)
+internal val SheetColor = Color(0xFF131518)
 private val KeyFill = Color.White.copy(alpha = .075f)
 
 /**

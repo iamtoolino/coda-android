@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -74,7 +73,7 @@ internal fun albumGridIndex(albums: List<Album>, sections: List<dev.coda.core.li
         i + if (sections.isEmpty()) 0 else sections.indexOfLast { it.start <= i } + 1 }
 
 /**
- * Albums tab (frames B1–B10): enter-always header with count and density toggle, the sorts as chips,
+ * Albums tab (frames B1–B10): enter-always header with count and density toggle, one button for the sorts (BP-U-66),
  * per-sort pinned headings on a backdrop band (BP-U-65) and, in a long list, the fast-scroll thumb (none for Favourites and Random).
  */
 @Composable
@@ -100,14 +99,14 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
     val headers = remember(sections) { IntArray(sections.size) { sections[it].start + it } }
     val line = { statusPx + header.bottomPx.coerceAtLeast(0f) - with(density) { 4.dp.toPx() } }
     val pinned = remember(headers, statusPx) { derivedStateOf { pinnedSection(headers, grid.visibleItems(), line()) } }
-    // Chip change: the grid crossfades in 150 ms from the top.
+    // Sort change: the grid crossfades in 150 ms from the top.
     val fade = remember { Animatable(1f) }
     var shownSort by remember { mutableStateOf(sort) }
     var toTop by remember { mutableStateOf(false) }
     LaunchedEffect(sort) {
         if (shownSort != sort) { shownSort = sort; toTop = true; fade.snapTo(0f); grid.scrollToItem(0); header.show(); fade.animateTo(1f, tween(150)) }
     }
-    // The new sort's list can come after the chip: it starts at the top too, not where the old list's first album went.
+    // The new sort's list can come after the choice: it starts at the top too, not where the old list's first album went.
     LaunchedEffect(albums) { if (toTop) { toTop = false; grid.requestScrollToItem(0) } }
     val dragged by grid.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragged) { if (dragged) toTop = false }
@@ -201,7 +200,7 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
                 if (letters) { AzChip(lettersOpen, { lettersOpen = true }); Spacer(Modifier.width(4.dp)) }
                 DensityToggle(dense, setDense, accent)
             }
-            AlbumSortChips(sort, selectSort, reshuffle, accent, sides)
+            AlbumSortButton(sort, selectSort, reshuffle, accent, sides)
         }
         if (scroller) FastScroller(sections, scrollTarget, { pinned.value }, header,
             { statusPx + 16.dp.toPx() + header.bottomPx.coerceAtLeast(0f) }, maxHeight - dock - 10.dp, accent)
@@ -247,16 +246,26 @@ private fun DensityToggle(dense: Boolean, set: (Boolean) -> Unit, accent: Accent
     }
 }
 
-/** Albums: the shared sort chips plus, for Random, the reshuffle chip. */
+private val AlbumSortGroups = listOf(
+    SortGroup("All albums", listOf(AlbumSort.TITLE, AlbumSort.ADDED, AlbumSort.RELEASED, AlbumSort.RANDOM)),
+    SortGroup("Your listening", listOf(AlbumSort.PLAYED, AlbumSort.FREQUENT, AlbumSort.RATED, AlbumSort.FAVOURITES)))
+
+private val AlbumSort.note: String? get() = when (this) {
+    AlbumSort.TITLE -> "A–Z"
+    AlbumSort.RELEASED -> "by year"
+    AlbumSort.PLAYED, AlbumSort.FREQUENT -> "some albums"
+    AlbumSort.RATED -> "rated only"
+    AlbumSort.FAVOURITES -> "hearted only"
+    AlbumSort.ADDED, AlbumSort.RANDOM -> null
+}
+
+/** Albums: the shared sort button and, for Random, Reshuffle beside it. */
 @Composable
-private fun AlbumSortChips(sort: AlbumSort, select: (AlbumSort) -> Unit, reshuffle: () -> Unit, accent: AccentState, sides: PageSides) {
-    SortChips(AlbumSort.entries, sort, { it.label }, { it.name }, "albumSortChips", "albumSort-", select, accent, sides) {
-        if (sort == AlbumSort.RANDOM) item(key = "reshuffle") {
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(accent.container)
-                .clickable(onClickLabel = "Reshuffle", role = Role.Button) { reshuffle() }.testTag("albumReshuffle")
-                .semantics { contentDescription = "Reshuffle" }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Refresh, null, Modifier.size(18.dp), tint = accent.text)
-            }
+private fun AlbumSortButton(sort: AlbumSort, select: (AlbumSort) -> Unit, reshuffle: () -> Unit, accent: AccentState, sides: PageSides) {
+    SortButton("Sort albums", AlbumSortGroups, sort, { it.label }, { it.note }, "albumSort", select, accent, sides) {
+        if (sort == AlbumSort.RANDOM) FilledTonalIconButton(reshuffle, Modifier.testTag("albumReshuffle"),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(sortButtonFill(), LibText1)) {
+            Icon(Icons.Default.Shuffle, "Reshuffle", Modifier.size(20.dp))
         }
     }
 }

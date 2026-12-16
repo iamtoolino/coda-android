@@ -44,7 +44,7 @@ import java.time.Instant
 import kotlin.math.roundToInt
 
 /**
- * Playlists tab: the Albums/Artists chrome (backdrop, enter-always header with the count, sort chips) over the
+ * Playlists tab: the Albums/Artists chrome (backdrop, enter-always header with the count, sort button) over the
  * playlist rows with their "24 songs · 1h 32m" line. Name sorts get letter sections and the fast-scroll thumb
  * from 60 playlists up.
  */
@@ -74,9 +74,9 @@ internal fun PlaylistsTab(state: CollectionState, sort: PlaylistSort, fetcher: C
     val headers = remember(sections) { IntArray(sections.size) { sections[it].start + it } }
     val line = { statusPx + header.bottomPx.coerceAtLeast(0f) - with(density) { 4.dp.toPx() } }
     val pinned = remember(headers, statusPx) { derivedStateOf { pinnedSection(headers, list.visibleItems(), line()) } }
-    // Chip change: the list crossfades in 150 ms from the top, as on Albums.
+    // Sort change: the list crossfades in 150 ms from the top, as on Albums.
     val fade = remember { Animatable(1f) }
-    // Keyed on the sort shown, not the chip's, so it runs once the new order is made (no flash of the old one).
+    // Keyed on the sort shown, not the button's, so it runs once the new order is made (no flash of the old one).
     var shownSort by remember { mutableStateOf(shown.sort) }
     LaunchedEffect(shown.sort) {
         if (sortFadeDue(shownSort, shown)) { shownSort = shown.sort; fade.snapTo(0f); list.scrollToItem(0); header.show(); fade.animateTo(1f, tween(150)) }
@@ -139,12 +139,14 @@ internal fun PlaylistsTab(state: CollectionState, sort: PlaylistSort, fetcher: C
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = text.start, end = text.end), verticalAlignment = Alignment.CenterVertically) {
                 LibraryTitle("Playlists", if (playlists.isEmpty()) null else NumberFormat.getIntegerInstance().format(playlists.size), Modifier.weight(1f))
             }
-            SortChips(PlaylistSort.entries, sort, { it.label }, { it.name }, "playlistSortChips", "playlistSort-", selectSort, accent, text)
+            SortButton("Sort playlists", PlaylistSortGroups, sort, { it.label }, { null }, "playlistSort", selectSort, accent, text)
         }
         if (scroller) FastScroller(sections, scrollTarget, { pinned.value }, header,
             { statusPx + 16.dp.toPx() + header.bottomPx.coerceAtLeast(0f) }, maxHeight - dock - 10.dp, accent)
     }
 }
+
+private val PlaylistSortGroups = listOf(SortGroup(null, PlaylistSort.entries))
 
 /** The tab's presentation of [source] for [sort] (and the phone's counts, [onPhone]): the order, its sections, each row's line. */
 internal class PlaylistsShown(val source: List<Playlist>, val sort: PlaylistSort, val onPhone: dev.coda.android.ui.offline.OnPhone?,
