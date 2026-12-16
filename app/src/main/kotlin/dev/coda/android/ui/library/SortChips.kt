@@ -1,6 +1,7 @@
 package dev.coda.android.ui.library
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +32,9 @@ import dev.coda.android.ui.theme.AccentState
 internal fun <T : Enum<T>> SortChips(choices: List<T>, sort: T, label: (T) -> String, name: (T) -> String, listTag: String, chipTag: String,
     select: (T) -> Unit, accent: AccentState, sides: PageSides) {
     val row = rememberLazyListState()
-    LaunchedEffect(Unit) { row.animateScrollToItem((sort.ordinal - 1).coerceAtLeast(0)) }
+    // On entry, and when the sort changes from elsewhere (Home's shelf headings) while the chips stay; a tapped chip is
+    // already in view, so the row doesn't move under the finger.
+    LaunchedEffect(sort) { if (!row.showsWhole(sort.ordinal)) row.animateScrollToItem((sort.ordinal - 1).coerceAtLeast(0)) }
     // T2: a single choice, read as radio buttons in one group (FilterChip says "checkbox").
     LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectableGroup().testTag(listTag), state = row,
         contentPadding = PaddingValues(start = sides.start, end = sides.end, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -49,4 +52,9 @@ internal fun <T : Enum<T>> SortChips(choices: List<T>, sort: T, label: (T) -> St
                     borderWidth = 1.dp, selectedBorderWidth = 0.dp))
         }
     }
+}
+
+/** Whether item [index] lies wholly inside the row's padded viewport (false before the first layout). */
+private fun LazyListState.showsWhole(index: Int): Boolean = layoutInfo.let { info ->
+    info.visibleItemsInfo.any { it.index == index && it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset - info.afterContentPadding }
 }
