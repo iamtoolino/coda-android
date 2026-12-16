@@ -37,8 +37,8 @@ android {
         minSdk = 36
         targetSdk = 36
         testInstrumentationRunner = "dev.coda.android.CodaTestRunner"
-        versionCode = 42
-        versionName = "1.0.0"
+        versionCode = 43
+        versionName = "1.1.0"
         buildConfigField("String", "GIT_COMMIT", buildLiteral(gitBuild.commit))
         buildConfigField("String", "GIT_DESCRIBE", buildLiteral(gitBuild.describe))
         buildConfigField("String", "GIT_TAG", buildLiteral(gitBuild.tag))

@@ -34,7 +34,7 @@ Coda runs on arm64 phones, foldables and tablets with Android 16 or newer. Downl
 - [Requirements](docs/requirements.md) and [behaviour rules](docs/README.md)
 - [Architecture decisions](docs/adr/README.md)
 - [Building and developing](docs/development.md)
-- [Release notes](docs/release-notes/1.0.0.md)
+- [Release notes](docs/release-notes/1.1.0.md)
 
 ## License
 

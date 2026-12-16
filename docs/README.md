@@ -11,6 +11,6 @@
 | [subsonic-api.md](subsonic-api.md) | The server endpoints Coda uses |
 | [development.md](development.md) | Building, testing, modules and documentation rules |
 | [install.md](install.md) | Installing, updating and signing in |
-| [release-notes/](release-notes/1.0.0.md) | What each public release contains |
+| [release-notes/](release-notes/1.1.0.md) | What each public release contains |
 
 Each fact has one owner. Other documents link to it and don't repeat it.
