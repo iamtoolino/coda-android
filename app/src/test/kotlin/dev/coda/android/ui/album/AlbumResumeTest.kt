@@ -20,6 +20,13 @@ class AlbumResumeTest {
 
     @Test fun theFirstTrackIsPlainPlay() = assertEquals(-1, albumResumeIndex(songs, "s1", null, null))
 
+    /** BP-U-64 */
+    @Test fun theButtonFollowsPlaybackThenTheResumePoint() {
+        assertEquals(AlbumButton.PAUSE, albumButton(playing = true, resumeIndex = -1))
+        assertEquals(AlbumButton.CONTINUE, albumButton(playing = false, resumeIndex = 4))
+        assertEquals(AlbumButton.PLAY, albumButton(playing = false, resumeIndex = -1))
+    }
+
     @Test fun theAlbumNowPlayingIsNotResumable() {
         assertEquals(-1, albumResumeIndex(songs, "s5", currentMediaId = "song/s2", here = null))
     }

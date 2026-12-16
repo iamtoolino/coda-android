@@ -28,6 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.zIndex
+import dev.coda.android.ui.library.FavouriteHeart
+import dev.coda.android.ui.library.HeartTouch
 import dev.coda.android.ui.library.RatingControl
 import dev.coda.android.ui.player.LocalPageTextAlpha
 import dev.coda.android.ui.theme.AccentState
@@ -59,6 +62,11 @@ private val ArtistMetaGap = 3.dp
 private val StarSize = 14.dp
 private val MinTouch = 48.dp
 private val RatingTouchSide = 12.dp
+/** The heart's place in the line, from the stars on. Its touch area reaches 16 dp further, up to Play. */
+private val HeartWidth = 32.dp
+/** Between the stars and the heart's icon. */
+private val HeartGap = 10.dp
+private val HeartIcon = 18.dp
 
 /**
  * Height of the three text rows (each Text is forced to its row height: at large or non-linear font scales a font can be
@@ -111,10 +119,10 @@ internal fun artistHitUp(artistLine: Dp, artistTop: Dp): Dp = (MinTouch - artist
 
 
 /**
- * Spec §7 / mockup 02: the 3-row block (title 26/30 800, artist link, then meta and album stars) sits at
+ * Spec §7 / mockup 02: the 3-row block (title 26/30 800, artist link, then meta, album stars and heart) sits at
  * the Play button's height, left of it. All three rows stop [AlbumBlockEnd] before the end. Hit areas are explicit and never
  * overlap: the artist link reaches up into the (non-tappable) title, the stars down into the gap above the first track;
- * neither reaches right of the block, so Play always wins.
+ * neither reaches right of the block, and the heart (BP-U-52) ends where Play begins.
  */
 @Composable
 internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, artistTarget: String?, artist: (String) -> Unit,
@@ -136,7 +144,7 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
             .semantics { isTraversalGroup = true; traversalIndex = 1f }.testTag("albumInfo")) {
             // Title: one line; smaller in 1 sp steps, then an ellipsis. Its line height stays fixed.
             DetailTitle(detail.name, type, titleModifier.semantics { heading(); traversalIndex = 0f }.testTag("albumTitle"))
-            // The stars' invisible 94 × 48 touch area: 12 dp beyond each side, from the block's bottom edge
+            // The stars' invisible 82 × 48 touch area: from 12 dp before them to their end (the heart follows), from the block's bottom edge
             // up 48 dp (the artist line's top). Declared before the artist link, so where the two meet the link wins.
             var rate by remember(detail.id) { mutableStateOf(false) }
             var starsX by remember { mutableFloatStateOf(Float.NaN) }
@@ -147,7 +155,7 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
             val rating = dev.coda.android.ui.library.currentRating(detail.id, detail.userRating)
             if (!covered.meta && !starsX.isNaN()) Box(Modifier
                 .offset { IntOffset((starsX - RatingTouchSide.toPx()).roundToInt(), (blockHeight - MinTouch).coerceAtLeast(0.dp).roundToPx()) }
-                .size(StarSize * 5 + RatingTouchSide * 2, MinTouch)
+                .size(RatingTouchSide + StarSize * 5, MinTouch)
                 .testTag("albumRatingTouch").semantics { traversalIndex = 3f }
                 .then(if (ratings == null) Modifier else Modifier.ratingSemantics("Album rating", rating, enabled = { !ratings.ratings.value.busy },
                     rate = { ratings.rate(detail.id, it) }, onClick = { if (!busy) rate = true }, clickLabel = "Rate album"))
@@ -155,7 +163,8 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
             // Artist link: painted as before; its hit rectangle also covers the lower part of the title row and half of the gap below.
             val linked = artistTarget != null && detail.isCompilation != true
             val up = artistHitUp(artistLine, artistTop)
-            Box(Modifier.offset(y = artistTop - up).height(up + artistLine + share).widthIn(min = MinTouch)
+            // Above the heart's touch area too, which reaches up beside the artist line.
+            Box(Modifier.zIndex(1f).offset(y = artistTop - up).height(up + artistLine + share).widthIn(min = MinTouch)
                 .hiddenWhen(covered.artist)
                 .semantics { traversalIndex = 1f }
                 .clickable(enabled = linked, role = Role.Button) { artistTarget?.let(artist) }.testTag("albumArtist")) {
@@ -180,6 +189,11 @@ internal fun AlbumInfo(detail: Album, songs: List<Song>, accent: AccentState, ar
                         RatingControl(detail.id, detail.userRating ?: 0, "Album rating", accent.text, starSize = StarSize, compact = true,
                             requested = rate, onDismiss = { rate = false }, showError = false, semantics = false)
                     }
+                }
+                Box(Modifier.width(HeartWidth).fillMaxHeight()) {
+                    if (!covered.meta) FavouriteHeart(detail, accent.text, Modifier.wrapContentSize(Alignment.BottomStart, unbounded = true)
+                        .semantics { traversalIndex = 4f }, icon = HeartIcon,
+                        iconAt = DpOffset(HeartGap + HeartIcon / 2 - HeartTouch / 2, HeartTouch / 2 - AlbumBlockGap - metaLine / 2))
                 }
             }
         }

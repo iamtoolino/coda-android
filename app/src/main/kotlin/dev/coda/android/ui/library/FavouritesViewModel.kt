@@ -18,9 +18,10 @@ import kotlinx.coroutines.sync.withLock
 /** [albums]: every favourite, newest first (BP-U-51), null until the server or the phone has told; [edits]: the switch's own changes. */
 data class FavouritesState(val albums: List<Album>? = null, val edits: Map<String, Boolean> = emptyMap(),
     val loading: Boolean = false, val failed: Boolean = false, val answers: Int = 0) {
+    val listed: Boolean get() = albums != null
     private val ids = albums.orEmpty().mapTo(HashSet()) { it.id }
     /** While the list isn't known yet, what the [album] itself says. */
-    fun has(album: Album): Boolean = edits[album.id] ?: if (albums != null) album.id in ids else album.starred != null
+    fun has(album: Album): Boolean = edits[album.id] ?: if (listed) album.id in ids else album.starred != null
 
     /** The list as the Albums tab shows it: whole, without sections. */
     fun collection() = CollectionState(albums = albums.orEmpty(), loading = loading || (albums == null && !failed), failed = failed,

@@ -55,10 +55,11 @@ class Ds9LibraryTest {
         assertEquals(100, model.state.value.albums.size)
     }
 
-    @Test fun belowSixtyAlbumsThereAreNoSections() = check {
-        val model = model(Server(library(59)))
+    /** BP-U-65 */
+    @Test fun aFewAlbumsHaveSectionsToo() = check {
+        val model = model(Server(library(3)))
         model.albums(AlbumListType.ALPHABETICAL, AlbumSectionKind.TITLE); advanceUntilIdle()
-        assertTrue(model.state.value.complete); assertTrue(model.state.value.sections.isEmpty())
+        assertTrue(model.state.value.complete); assertEquals(listOf("A"), model.state.value.sections.map { it.label })
     }
 
     @Test fun aFailedFillPageKeepsTheListAndCarriesOnWhenTheNetworkIsBack() = check {

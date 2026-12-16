@@ -58,6 +58,13 @@ class FavouritesViewModelTest {
     }
     private val FavouritesViewModel.ids get() = state.value.albums?.map { it.id }
 
+    /** BP-U-52: Now Playing knows only the album's id, so its heart waits for the list. */
+    @Test fun theListTellsWhatAQueueItemDoesNot() = check(Server(album("a"))) { model ->
+        assertFalse(model.state.value.listed)
+        model.load(); settle { model.state.value.answers == 1 }
+        assertTrue(model.state.value.listed); assertTrue(model.state.value.has(Album("a", "")))
+    }
+
     /** BP-U-51, BP-U-52: a marked album leads the list at once, a removed one is gone at once, and the phone's copy follows the server. */
     @Test fun markingAndRemovingShowsAtOnceAndReachesTheServer() = check(Server(album("a"), album("b"))) { model ->
         model.load(); settle { model.state.value.answers == 1 }

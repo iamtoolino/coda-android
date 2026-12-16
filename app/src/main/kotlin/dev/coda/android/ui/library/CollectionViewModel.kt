@@ -18,7 +18,7 @@ import dev.coda.android.ui.common.retryWhenBack
 data class CollectionState(val albums: List<Album> = emptyList(), val playlists: List<Playlist> = emptyList(),
     val playlist: PlaylistPage? = null, val loading: Boolean = true, val failed: Boolean = false,
     val freshCount: Int = 0, val complete: Boolean = false, val loadingMore: Boolean = false, val moreFailed: Boolean = false,
-    /** Albums tab: the sections of [albums] for the current sort (empty below 60 albums or for Random). */
+    /** Albums tab: the sections of [albums] for the current sort (BP-U-65; empty for Random). */
     val sections: List<dev.coda.core.library.LibrarySection> = emptyList(),
     /**
      * Whole fresh server answers so far (the way back waits for the next one). An Albums list counts once
@@ -100,7 +100,7 @@ class CollectionViewModel internal constructor(
             if (snapshots != null && type == AlbumListType.ALPHABETICAL && mutable.value.albums.isEmpty()) {
                 // Stale-while-revalidate: the saved copy shows at once, also during an outage or an expired session.
                 val saved = withContext(Dispatchers.IO) { try { snapshots.albums() } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
-                if (saved != null) { stale = saved; mutable.value = mutable.value.copy(albums = saved) }
+                if (saved != null) { stale = saved; present(complete = false, loading = true) }
             }
             try {
                 val page = albumPage(type, 0, pageSize)

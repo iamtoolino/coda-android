@@ -51,8 +51,8 @@ class PlaylistOrderTest {
         assertEquals(listOf("a", "big", "b", "nil"), ids(PlaylistSort.LONGEST, list))
     }
 
-    @Test fun letterSectionsOnlyForNameAndOnlyFromTheAlbumThreshold() {
-        val many = (0 until AlbumSectionThreshold).map { playlist("p$it", (if (it < 40) "Apple " else "Berry ") + it) }
+    @Test fun letterSectionsOnlyForNameAndOnlyFromTheThreshold() {
+        val many = (0 until FastScrollThreshold).map { playlist("p$it", (if (it < 40) "Apple " else "Berry ") + it) }
         val sorted = PlaylistOrder.sort(PlaylistSort.NAME, many, us)
         assertEquals(listOf(LibrarySection("A", 40, 0), LibrarySection("B", 20, 40)), PlaylistOrder.sections(PlaylistSort.NAME, sorted))
         assertTrue(PlaylistOrder.sections(PlaylistSort.CHANGED, sorted).isEmpty())

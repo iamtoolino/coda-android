@@ -23,7 +23,19 @@ class LoginMotionTest {
         assertEquals(64f, m.lockupHeight(room), eps)
         assertEquals(52f, m.lockupHeight(92f), eps)
         assertEquals(40f, m.lockupHeight(64f), eps)
-        assertEquals(0f, m.lockupHeight(63f), eps)
+        assertEquals(40f, m.lockupHeight(56f), eps); assertEquals(.5f, m.lockupAlpha(56f), eps) // fades, without a step
+        assertEquals(0f, m.lockupHeight(48f), eps)
+    }
+
+    @Test fun lockupGivesWayOnlyWhenTheFormReachesIt() {
+        assertEquals(176f, m.lockupRoom(176f, 160f), eps) // a taller keyboard with room to spare moves nothing
+        for (now in 64..176) {
+            val room = m.lockupRoom(176f, now.toFloat())
+            val bottom = room / 2 + m.lockupHeight(room) / 2
+            assertTrue("12 dp above the form with $now dp of room (bottom $bottom)", bottom <= now - 12f + eps)
+            assertTrue("40 dp or more with $now dp of room", m.lockupHeight(room) >= 40f - eps)
+        }
+        assertEquals(0f, m.lockupHeight(m.lockupRoom(176f, 48f)), eps)
     }
 
     @Test fun shortPhoneFitsButHasNoRoomForTheLockup() {
@@ -112,7 +124,7 @@ class LoginMotionTest {
         assertEquals(LayerT(), r.logo); assertEquals(LayerT(), r.word); assertEquals(1f, r.tagline.alpha, eps)
     }
 
-    /** In a wide window the lockup is centred in the column: as much space left of the logo as right of the wordmark (BP-U-81). */
+    /** In a wide window the lockup is centred in the column: as much space left of the logo as right of the wordmark (BP-U-91). */
     @Test fun wideLockupIsCentred() {
         val b = Brand(168f, 72f, 143f, 184f, 187f, 286f, 48f, 46f, 36f)
         val l = lockupAt(1f, b, 64f, 24f, 200f, 1f, wordW = 106f, columnW = 480f)

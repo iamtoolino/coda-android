@@ -26,7 +26,8 @@ val DefaultIgnoredArticles: List<String> = listOf("The", "El", "La", "Los", "Las
 
 /** Thresholds: the index features appear from this many items, decided per library load. */
 const val ArtistIndexThreshold = 30
-const val AlbumSectionThreshold = 60
+/** The fast-scroll thumb of Albums and Playlists, and the letter headings of Playlists. */
+const val FastScrollThreshold = 60
 
 /** Section letter of a sort key: NFD fold-down plus the non-decomposing letters (Ø, Æ, Œ, ß, Þ, Ł); anything else is "#". */
 fun sectionLetter(key: String): Char = AlphaBuckets.letter(key)
@@ -175,10 +176,10 @@ object AlbumSectioner {
             .map { it.album }
     }
 
-    /** Sections for [albums] in list order; none below [AlbumSectionThreshold] albums or for Random. Empty sections never appear. */
+    /** The headings of [albums] in list order (BP-U-65), however few there are. Empty sections never appear. */
     fun sections(kind: AlbumSectionKind, albums: List<Album>, now: ZonedDateTime = ZonedDateTime.now(),
         locale: Locale = Locale.getDefault()): List<LibrarySection> {
-        if (albums.size < AlbumSectionThreshold || kind == AlbumSectionKind.NONE) return emptyList()
+        if (albums.isEmpty()) return emptyList()
         val labels: List<Label> = when (kind) {
             AlbumSectionKind.TITLE -> albums.map { Label(sectionLetter(titleKey(it)).toString()) }
             AlbumSectionKind.ADDED -> albums.map { dateLabel(parse(it.created, now.zone), now, locale, days = false) }

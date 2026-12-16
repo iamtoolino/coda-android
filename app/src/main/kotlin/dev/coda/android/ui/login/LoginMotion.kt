@@ -3,6 +3,7 @@ package dev.coda.android.ui.login
 import androidx.compose.animation.core.CubicBezierEasing
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * "Lockup" (direction A): the sign-in page follows the keyboard's own inset
@@ -94,9 +95,21 @@ internal class LoginMetrics(val dp: Float) {
 
     /**
      * Space between the status bar and the lifted form: 64 dp lockup, down to 40 dp with 12 dp above and below when tight, in
-     * step with the room (a growing keyboard shrinks it without a jump), 0 = brand fades.
+     * step with the room. Below 64 dp it fades ([lockupAlpha]), from 48 dp there is none (0).
      */
-    fun lockupHeight(room: Float): Float = if (room < 64 * dp) 0f else lerp(40 * dp, 64 * dp, seg(room, 64 * dp, 120 * dp))
+    fun lockupHeight(room: Float): Float = if (room <= 48 * dp) 0f else lerp(40 * dp, 64 * dp, seg(room, 64 * dp, 120 * dp))
+
+    fun lockupAlpha(room: Float): Float = seg(room, 48 * dp, 64 * dp)
+
+    /**
+     * The room the lockup is centred in after the keyboard grew while open and left [now] of the [opened] room: the lockup
+     * stays until the form is 12 dp below it, then gives way in step, down to the 40 dp one in 64 dp of room.
+     */
+    fun lockupRoom(opened: Float, now: Float): Float = min(opened, when {
+        now < 64 * dp -> now
+        now < 104 * dp -> lerp(64 * dp, 120 * dp, seg(now, 64 * dp, 104 * dp))
+        else -> 2 * now - 88 * dp
+    })
 }
 
 /** A graphicsLayer transform with origin (0, 0); mutable so a frame reuses it. */
@@ -111,13 +124,14 @@ internal class LockupOut { val logo = LayerOut(); val word = LayerOut(); val tag
  * [wordH] tall, laid out at [wordFontPx]) shrinks to [lockupFontPx] scaled by lockupH/64 dp, 12 dp right of the logo on
  * the same centre line (0.1–1), the tagline moves with the wordmark and fades (0–0.45). The lockup is centred between
  * [topInset] and [formTop]. Without room ([lockupH] 0) the brand rises a little and fades out instead. With a [wordW] (the
- * wordmark's width, laid out) the lockup is centred in the [columnW] wide column instead of docked at its left.
+ * wordmark's width, laid out) the lockup is centred in the [columnW] wide column instead of docked at its left. [lockupA] is
+ * its opacity in tight room.
  */
 internal fun lockupInto(
     out: LockupOut, p: Float,
     logoX: Float, logoY: Float, logoW: Float, logoH: Float,
     wordX: Float, wordY: Float, wordH: Float, wordFontPx: Float, lockupFontPx: Float,
-    lockupH: Float, topInset: Float, formTop: Float, dp: Float, wordW: Float = Float.NaN, columnW: Float = 0f,
+    lockupH: Float, topInset: Float, formTop: Float, dp: Float, wordW: Float = Float.NaN, columnW: Float = 0f, lockupA: Float = 1f,
 ) {
     if (lockupH <= 0f || logoH <= 0f) {
         val s = lerp(1f, .7f, p)
@@ -134,12 +148,12 @@ internal fun lockupInto(
     val wordS1 = (lockupFontPx * lockupH / (64 * dp)) / wordFontPx
     val markW = lockupH * (40.8f / 52.4f) + 12 * dp // the logo and the gap after it
     val left = if (wordW.isNaN()) 20 * dp else (columnW - markW - wordW * wordS1) / 2
-    out.logo.set(lerp(0f, left - logoX, pl), lerp(0f, cy - lockupH / 2 - logoY, pl), lerp(1f, lockupH / logoH, pl), 1f)
+    out.logo.set(lerp(0f, left - logoX, pl), lerp(0f, cy - lockupH / 2 - logoY, pl), lerp(1f, lockupH / logoH, pl), lerp(1f, lockupA, pl))
     val wx = left + markW
     val wy = cy - wordH * wordS1 / 2
     val dx = lerp(0f, wx - wordX, pw)
     val dy = lerp(0f, wy - wordY, pw)
-    out.word.set(dx, dy, lerp(1f, wordS1, pw), 1f)
+    out.word.set(dx, dy, lerp(1f, wordS1, pw), lerp(1f, lockupA, pw))
     out.tagline.set(dx, dy, 1f, 1f - seg(p, 0f, .45f))
 }
 

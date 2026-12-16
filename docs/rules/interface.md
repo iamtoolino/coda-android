@@ -43,7 +43,7 @@
 | ID | Rule |
 |---|---|
 | BP-U-60 | A shelf's heading opens the full list in the same order. An empty shelf isn't shown. |
-| BP-U-61 | Album shelves move by whole pages, at most four, and fill the width in every layout. No cover is cut off, and an incomplete last page or second row is left to the full list. A shelf has a gap only when there are too few albums to fill it. |
+| BP-U-61 | Album shelves move by whole pages, at most four, and fill the width in every layout, as the card for another device's queue does. No cover is cut off, and an incomplete last page or second row is left to the full list. A shelf has a gap only when there are too few albums to fill it. |
 | BP-U-62 | The playing album isn't shown in Home's Recently Played. Other shelves keep it and mark it. |
 | BP-U-63 | An album that can be resumed shows its progress on its cover in Recently Played. |
 
@@ -53,12 +53,18 @@
 |---|---|
 | BP-U-64 | On the page of an album that can be resumed, Play becomes Continue with a ring that shows the progress, and the song it continues with is marked "Continue here". The album menu offers Play from start. While the album plays, the button is Pause. |
 
+## Albums
+
+| ID | Rule |
+|---|---|
+| BP-U-65 | The Albums list has headings that follow the sort: letters for Title, periods for Recently Added and Recently Played, years for Recent Releases, play counts for Most Played, stars for Top Rated. Favourites and Random have none. |
+
 ## Now Playing
 
 | ID | Rule |
 |---|---|
 | BP-U-70 | Nothing moves when the song changes. Long titles and names are cut off. |
-| BP-U-71 | The album's stars show only while the song is part of an album group in the queue. Their space stays. |
+| BP-U-71 | The album's stars and heart show only while the song is part of an album group in the queue. Their space stays. |
 | BP-U-72 | The format line shows a cloud while the song is streamed. Waiting and error messages use the same line. |
 
 ## Landscape
@@ -76,7 +82,7 @@
 | ID | Rule |
 |---|---|
 | BP-U-90 | A window at least 600 dp wide and 480 dp tall uses a large-screen layout: landscape if it is wider than tall or nearly square, otherwise portrait. |
-| BP-U-91 | Pages that are one list, and settings, are at most 720 dp wide. Shelves and grids gain columns instead of larger gaps. |
+| BP-U-91 | Pages that are one list, and settings, are at most 720 dp wide. Shelves and grids gain columns instead of larger gaps. The sign-in page is a narrow column in the middle with its logo and name centred. |
 | BP-U-92 | In the large landscape layout Now Playing shows the songs of the playing group beside the cover. Editing the queue stays in the queue sheet. |
 
 ## Favourites
@@ -85,8 +91,8 @@
 |---|---|
 | BP-U-50 | A favourite is an album with a heart on the server (a "star" in the Subsonic API). Coda shows it as a heart. Favourites and ratings don't affect each other. |
 | BP-U-51 | Favourites are listed by the time they were marked, newest first. |
-| BP-U-52 | The album menu has a Favourite switch. It changes at once and goes back with a message if the server refuses. |
-| BP-U-53 | Offline, favourites on the phone are listed, and the switch is disabled. |
+| BP-U-52 | The album menu has a Favourite switch, and a heart follows the album's stars in Now Playing and on the album page. Both change at once and go back with a message if the server refuses. |
+| BP-U-53 | Offline, favourites on the phone are listed. The switch and the heart are dimmed and say that they need the server. |
 
 ## Android Auto
 

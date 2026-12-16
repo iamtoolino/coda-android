@@ -1,5 +1,7 @@
 package dev.coda.android.ui.menu
 
+import dev.coda.android.ui.library.AlbumFavourites
+import dev.coda.android.ui.library.NEEDS_SERVER
 import dev.coda.core.library.songCount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,8 +40,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
@@ -95,10 +95,7 @@ class MenuActions(
     val openAlbum: (Album) -> Unit,
     val openArtist: (String) -> Unit,
     val rate: (String, Int) -> Unit,
-    /** The album is a favourite (BP-U-50), read live; the switch changes it ([setFavourite]), [favouriteRefused]: it went back. */
-    val isFavourite: (Album) -> Boolean = { it.starred != null },
-    val setFavourite: (Album, Boolean) -> Unit = { _, _ -> },
-    val favouriteRefused: Flow<String> = emptyFlow(),
+    val favourites: AlbumFavourites = AlbumFavourites(),
     val playlistChanged: (String) -> Unit,
     val playlistDeleted: (String) -> Unit,
     val unauthorized: suspend () -> Unit,
@@ -139,7 +136,9 @@ internal fun editable(playlist: Playlist, username: String) = playlist.owner.isN
  * One sheet at a time; queue additions confirm with an Undo snackbar in [snackbar].
  */
 @Composable
-fun ItemMenuHost(state: ItemMenuState, actions: MenuActions, fetcher: CoverArtFetcher, colors: MenuColors, snackbar: SnackbarHostState) {
+fun ItemMenuHost(state: ItemMenuState, actions: MenuActions, fetcher: CoverArtFetcher, colors: MenuColors, snackbar: SnackbarHostState,
+    /** Where a change made on the page on screen reports: Now Playing has its own snackbar. */
+    pageSnackbar: () -> SnackbarHostState = { snackbar }) {
     val scope = rememberCoroutineScope()
     var picker by remember { mutableStateOf<List<String>?>(null) }
     var newPlaylist by remember { mutableStateOf<List<String>?>(null) }
@@ -153,9 +152,9 @@ fun ItemMenuHost(state: ItemMenuState, actions: MenuActions, fetcher: CoverArtFe
     // (Material's timeout runs in the host): it goes with the sheet.
     LaunchedEffect(state.target == null) { if (state.target == null) sheetSnackbar.currentSnackbarData?.dismiss() }
     val sheetOpen = rememberUpdatedState(state.target != null)
-    LaunchedEffect(actions.favouriteRefused) {
-        actions.favouriteRefused.collect {
-            launch { (if (sheetOpen.value) sheetSnackbar else snackbar).showNotice("Couldn't change the favourite. Try again.") }
+    LaunchedEffect(actions.favourites) {
+        actions.favourites.refused.collect {
+            launch { (if (sheetOpen.value) sheetSnackbar else pageSnackbar()).showNotice("Couldn't change the favourite. Try again.") }
         }
     }
     // One playlist edit at a time, run in the host's scope: it outlives the sheet that started it (closing a sheet must
@@ -266,8 +265,8 @@ private fun keepRow(key: String, title: String, songs: List<Song>, context: Cont
 
 /** The Favourite switch (BP-U-52); offline it can't change (BP-U-53). */
 private fun favouriteRow(album: Album, actions: MenuActions): SwitchRow {
-    val offline = actions.phoneMode()
-    return SwitchRow(actions.isFavourite(album), "Needs the server".takeIf { offline }, enabled = !offline) { on -> actions.setFavourite(album, on) }
+    val offline = actions.favourites.offline()
+    return SwitchRow(actions.favourites.has(album), NEEDS_SERVER.takeIf { offline }, enabled = !offline) { on -> actions.favourites.set(album, on) }
 }
 
 private fun switches(vararg rows: Pair<MenuAction, SwitchRow?>): Map<MenuAction, SwitchRow> =

@@ -143,8 +143,13 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
     val phoneShown = offlineViews.shown
     fun phoneActionsNow() = dev.coda.android.ui.offline.phoneActions(phoneModeNow.value, phoneShown)
     val menuSnackbar = remember { SnackbarHostState() }
-    val phoneNotice: (String) -> Unit = remember(menuSnackbar) { { message ->
-        scopeForNotices.launch { menuSnackbar.currentSnackbarData?.dismiss(); menuSnackbar.showNotice(message) }
+    // Now Playing covers the shell's snackbar, so it has its own.
+    val playerSnackbar = remember { SnackbarHostState() }
+    val playerOpen = rememberSaveable { mutableStateOf(false) }
+    fun pageSnackbar() = if (playerOpen.value) playerSnackbar else menuSnackbar
+    val phoneNotice: (String) -> Unit = remember { { message ->
+        val host = pageSnackbar()
+        scopeForNotices.launch { host.currentSnackbarData?.dismiss(); host.showNotice(message) }
     } }
     /** The cache's own index (in memory): what plays offline right now. */
     fun hereNow(songId: String) = app.offlineLibrary.value?.cache?.contains(songId) == true
@@ -464,7 +469,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         openAlbum = { album -> openAlbum(album.id, album.artworkId, coverKnown = album.coverArt != null) },
         openArtist = { id -> artistId = id; albumId = null; playlistId = null; settingsOpen = false },
         rate = { id, value -> actions.rate(id, value) },
-        isFavourite = { album -> favouritesNow.value.has(album) }, setFavourite = favourites::set, favouriteRefused = favourites.refused,
+        favourites = AlbumFavourites({ album -> favouritesNow.value.has(album) }, favourites::set, { favouritesNow.value.listed }, favourites.refused, ::phoneActionsNow),
         playlistChanged = { id -> stalePlaylists.add(id); scope.launch(Dispatchers.IO) { snapshots.markPlaylistStale(id) }; playlistRevision++; playlists.playlists() },
         playlistDeleted = { id -> stalePlaylists.remove(id); if (playlistId == id) playlistId = null; playlists.playlists() },
         unauthorized = { sessions.unauthorized(session.token) },
@@ -480,6 +485,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         ?: kotlinx.coroutines.withContext(Dispatchers.IO) { snapshots.album(album) }
         ?: if (phoneActionsNow()) null else try { session.client.getAlbum(album) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
     CompositionLocalProvider(LocalLibraryActions provides actions, LocalLibrarySession provides session,
+        LocalAlbumFavourites provides menuActions.favourites,
         dev.coda.android.ui.offline.LocalPhoneShown provides phoneShown,
         dev.coda.android.ui.menu.LocalItemMenus provides menus,
         dev.coda.android.ui.theme.LocalAccentResolver provides app.accents,
@@ -518,7 +524,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
         dev.coda.android.ui.offline.LocalOfflineViews provides offlineViews,
         dev.coda.android.ui.offline.LocalPhoneNotice provides phoneNotice) {
     val playerAccent = rememberAccentState(playbackDisplayed.selection, playerBackdrop = true)
-    PlayerLayer(controller, revision, fetcher, playerAccent, dockTint, rail, dockLayer = { mini, playerDock ->
+    PlayerLayer(controller, revision, fetcher, playerAccent, dockTint, rail, playerOpen, playerSnackbar, dockLayer = { mini, playerDock ->
         Box(Modifier.fillMaxSize()) {
             val select: (Int) -> Unit = { index -> tab = index; albumId = null; artistId = null; playlistId = null; settingsOpen = false }
             // P3 (slice a): when the dock folds the line follows it down (no gap above the folded dock). Read inside the dock
@@ -813,7 +819,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
             dev.coda.android.ui.theme.AccentTheme(pageAccent) {
                 val menuAccent = pageAccent.value
                 dev.coda.android.ui.menu.ItemMenuHost(menus, menuActions, fetcher,
-                    dev.coda.android.ui.menu.MenuColors(menuAccent.fill, menuAccent.onFill, menuAccent.text), menuSnackbar)
+                    dev.coda.android.ui.menu.MenuColors(menuAccent.fill, menuAccent.onFill, menuAccent.text), menuSnackbar, ::pageSnackbar)
                 dev.coda.android.ui.common.CodaSnackbarHost(menuSnackbar, Modifier.align(Alignment.BottomCenter).aboveDock())
             }
             // Kept music removed for space. Showing the snackbar is delivery only (snackbarShown); the record

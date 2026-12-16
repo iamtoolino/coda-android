@@ -1,5 +1,7 @@
 package dev.coda.android.ui.player
 
+import androidx.compose.material3.SnackbarHostState
+import dev.coda.android.ui.common.CodaSnackbarHost
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -118,11 +121,15 @@ internal fun PlayerLayer(
     controller: MediaController?, revision: Int, fetcher: CoverArtFetcher, accent: AccentState, dockTint: Float = .12f,
     /** The rail the shell shows instead of the dock (BP-U-82), or null: Now Playing then opens from its cover. */
     rail: RailGeometry? = null,
+    /** Now Playing is open or opening. */
+    open: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
+    /** Notices while Now Playing covers the shell's own. */
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
     /** The library's navigation dock or rail, below Now Playing: it slides away as the player opens. */
     dockLayer: @Composable (mini: @Composable () -> Unit, dock: PlayerDock) -> Unit = { _, _ -> },
     content: @Composable (mini: @Composable () -> Unit, dock: PlayerDock) -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by open
     var queueOpen by rememberSaveable { mutableStateOf(false) }
     val progress = remember { Animatable(if (expanded) 1f else 0f) }
     val visible by remember { derivedStateOf { progress.value > 0f } }
@@ -250,6 +257,8 @@ internal fun PlayerLayer(
         val shape = windowShape(maxWidth, maxHeight)
         val playerScrolls = rememberPlayerScrolls()
         LaunchedEffect(visible) { if (!visible) playerScrolls.details.scrollTo(0) }
+        // Notices still showing or waiting go with Now Playing (Material's timeout runs in the host), or they would show on the next open.
+        LaunchedEffect(visible, snackbar.currentSnackbarData) { if (!visible) snackbar.currentSnackbarData?.dismiss() }
         val miniTopPx = with(density) { miniTop.toPx() }
         // The player reads each event before its children (Initial pass) and decides ownership as the touch slop is
         // crossed. A mostly-vertical drag is consumed there, so the sleeve pager never sees it, even when a fast swipe's
@@ -423,6 +432,7 @@ internal fun PlayerLayer(
                     onArtist = { albumId, songId -> collapseThen { openTrackArtist(albumId, songId) } },
                     onArtistId = { id -> collapseThen { openArtist(id) } }, artistsOf = trackArtists,
                     onAlbum = { albumId -> collapseToAlbum(albumId, openAlbum) }) } }
+                CodaSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = systemBottom))
             }
         }
         if (controller != null && queueOpen) Box(Modifier.zIndex(3f)) { CompositionLocalProvider(dev.coda.android.ui.library.LocalOpenPlaylist provides { id ->

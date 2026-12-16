@@ -268,7 +268,7 @@ fun LoginScreen(repository: SessionRepository) {
             if (at.y !in top..(top + geo.formHeight)) focusManager.clearFocus()
         } }) {
         val screenHeight = maxHeight
-        // Wider than a phone in portrait, the page is a narrow column in the middle (BP-U-81): its brand is centred too.
+        // Wider than a phone in portrait, the page is a narrow column in the middle (BP-U-91): its brand is centred too.
         val centred = windowShape() != WindowShape.PhonePortrait
         val brandAlign = if (centred) Alignment.CenterHorizontally else Alignment.Start
         val windowH = with(density) { screenHeight.toPx() }
@@ -276,6 +276,7 @@ fun LoginScreen(repository: SessionRepository) {
 
         // Read through state so long-running effects and layers never see a stale focus or window size.
         geo.windowH = windowH; geo.topInset = topInset; geo.focused = focusedField
+        motion.windowHeight = { geo.windowH }
         fun restAt(scrollPx: Float): RestFrame = geo.restAt(scrollPx)
         // Does the form fit above the keyboard? Decided for the current settled keyboard height and the scroll position
         // at opening. Within a keyboard session it only ever switches to overflow (a resize that makes it too tall), never
@@ -326,7 +327,7 @@ fun LoginScreen(repository: SessionRepository) {
             }
         }
         LaunchedEffect(motion) {
-            snapshotFlow { motion.tallest to motion.opening }.collect { (h, opening) ->
+            snapshotFlow { motion.openHeight to motion.opening }.collect { (h, opening) ->
                 if (h <= 0f) return@collect
                 if (opening) {
                     motion.scrollEnd = motion.openScroll + metrics.overflowLift(restAt(motion.openScroll), h)
@@ -361,10 +362,11 @@ fun LoginScreen(repository: SessionRepository) {
             val s = scroll.value.toFloat()
             val p = max(motion.lockupProgress(), crowdedLockup)
             val serverTop = geo.formTop - s
-            val kb = motion.brandHeight()
-            val formTop = if (overflow) 0f
-                else serverTop - (if (kb > 0f) metrics.fullLift(geo.formTop + geo.formHeight - s, geo.windowH, kb) else 0f)
-            val lockupH = if (overflow) 0f else metrics.lockupHeight(formTop - topInset)
+            fun roomAbove(keyboard: Float) = serverTop - topInset -
+                (if (keyboard > 0f) metrics.fullLift(geo.formTop + geo.formHeight - s, geo.windowH, keyboard) else 0f)
+            val room = if (overflow) 0f else metrics.lockupRoom(roomAbove(motion.openHeight), roomAbove(motion.brandHeight))
+            val formTop = topInset + room
+            val lockupH = metrics.lockupHeight(room)
             // The rest frame gives way to a grown form (geo.shift moved the page up by what was missing, so Sign in
             // stays put): the logo keeps its top and shrinks by that much (to at least 96 dp); the wordmark and tagline
             // have moved up with the page. The lockup and the keyboard motion start from that shrunk logo.
@@ -374,7 +376,8 @@ fun LoginScreen(repository: SessionRepository) {
             val logoX = geo.logoX + geo.logoW * (1 - k) / 2
             val logoY = geo.logoY - s + d
             lockupInto(lockup, p, logoX, logoY, geo.logoW * k, logoH, geo.wordX, geo.wordY - s, geo.wordH,
-                wordFontPx, lockupFontPx, lockupH, topInset, formTop, density.density, if (centred) geo.wordW else Float.NaN, geo.columnW)
+                wordFontPx, lockupFontPx, lockupH, topInset, formTop, density.density, if (centred) geo.wordW else Float.NaN, geo.columnW,
+                metrics.lockupAlpha(room))
             if (d > 0f) with(lockup.logo) { set(x + logoX - geo.logoX, y + logoY - (geo.logoY - s), scale * k, alpha) }
             return lockup
         }
@@ -577,19 +580,20 @@ private fun rememberKeyboardMotion(): KeyboardMotion {
 private class KeyboardMotion(val now: () -> Float, val source: () -> Float, val target: () -> Float) {
     private val jump = Animatable(0f)
     private var jumping by mutableStateOf(false)
-    /** The keyboard's greatest height since it opened from closed (0 once it has fully closed). */
-    var tallest by mutableFloatStateOf(0f); private set
-    val open: Boolean get() = tallest > 0f
     /**
-     * The height the lockup stands above: it gives way to a keyboard that grows while open (a suggestion or tip bar, the
-     * password keyboard's number row), frame by frame, and stays where it is when the keyboard shrinks again.
+     * The keyboard's height when it opened from closed, or after the window turned, folded or was resized (0 once it has fully
+     * closed). The lockup stands for this one.
      */
-    fun brandHeight(): Float = if (open) max(tallest, now()) else 0f
+    var openHeight by mutableFloatStateOf(0f); private set
+    val open: Boolean get() = openHeight > 0f
+    /** The keyboard the lockup has to stay clear of: one that grows while open (a tip bar, a number row) counts frame by frame. */
+    val brandHeight: Float get() = if (jumping) height else now()
     /** The keyboard's current settled height while open (set at opening and when a resize settles); fit and scroll range use it. */
     var height by mutableFloatStateOf(0f); private set
     var opening by mutableStateOf(false); private set
     /** The page's scroll position; read when a keyboard session starts (set by the screen). */
     var scrollValue: () -> Float = { 0f }
+    var windowHeight: () -> Float = { 0f }
     /** Scroll at opening and the overflow scroll's end; both set when a session starts, so a drive never sees stale ones. */
     var openScroll by mutableFloatStateOf(0f)
     var scrollEnd by mutableFloatStateOf(0f)
@@ -613,12 +617,16 @@ private class KeyboardMotion(val now: () -> Float, val source: () -> Float, val 
         var last = 0f
         var lastTarget = 0f
         var wasClosed = true
-        snapshotFlow { ImeFrame(now(), source(), target()) }.collectLatest { f ->
+        var window = 0f
+        snapshotFlow { ImeFrame(now(), source(), target()) to windowHeight() }.collectLatest { (f, inWindow) ->
             if (f.full > 0f && wasClosed) {
                 openScroll = scrollValue(); scrollEnd = openScroll // the real end follows from the layout (screen effect)
-                tallest = f.full; height = f.full; wasClosed = false
+                openHeight = f.full; height = f.full; wasClosed = false; window = inWindow
             }
-            if (!f.animating && f.now > 0f) { height = f.now; tallest = max(tallest, f.now) } // a resize (or a jump) has settled
+            if (!f.animating && f.now > 0f) {
+                height = f.now // a resize (or a jump) has settled
+                if (window != inWindow) openHeight = f.now
+            }
             if (f.now == 0f && !f.animating) wasClosed = true
             val keyboardTarget = if (f.animating) f.target else f.now
             if (keyboardTarget > 0f && lastTarget == 0f) opening = true
@@ -633,7 +641,9 @@ private class KeyboardMotion(val now: () -> Float, val source: () -> Float, val 
                 jump.animateTo(p, tween(250, easing = LoginStandard))
             }
             jumping = false
-            if (f.now == 0f && !f.animating) { tallest = 0f; height = 0f; opening = false } // fully closed: the session ends
+            if (f.now == 0f && !f.animating) { openHeight = 0f; height = 0f; opening = false } // fully closed: the session ends
+            // The keyboard lays itself out again some time after the window changed: its height counts once it stays.
+            if (!f.animating && window != inWindow) { delay(300); window = inWindow }
         }
     }
 }

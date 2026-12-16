@@ -1,5 +1,6 @@
 package dev.coda.android.ui.player
 
+import dev.coda.android.ui.library.HeartTouch
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -90,7 +91,7 @@ internal fun rememberPlayerScrolls(): PlayerScrolls {
 }
 
 /**
- * The second half of Now Playing on a large landscape window (BP-U-92): a heading that names the album, with its stars, or
+ * The second half of Now Playing on a large landscape window (BP-U-92): a heading that names the album, with its stars and heart, or
  * "Up next" between single songs, and the songs in the queue's rows. A tap plays one; editing is in the queue sheet.
  */
 @Composable
@@ -139,9 +140,10 @@ private fun UpNextHeading(songs: UpNextSongs, controller: MediaController, accen
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             if (songs.album) {
                 AlbumSubtitle(songs.entries, fontSize = 14.sp, Modifier.weight(1f))
-                // The stars rate the playing item's album; a heading that is fading out no longer has them.
-                val extras = controller.mediaMetadata.extras?.takeIf { it.getString("albumId") == first.albumId }
-                AlbumRatingControl(extras, accent.text)
+                // The stars and the heart are the playing item's album's; a heading that is fading out no longer has them.
+                // The heart's icon ends on the rows' edge.
+                controller.mediaMetadata.takeIf { it.extras?.getString("albumId") == first.albumId }
+                    ?.let { AlbumMarks(it, accent.text, Modifier.offset(x = (HeartTouch - 20.dp) / 2)) }
             } else {
                 val ms = songs.entries.sumOf { it.durationMs }
                 Text(listOfNotNull(songCount(songs.entries.size), CollectionLength.ofMs(ms)).joinToString(" · "),

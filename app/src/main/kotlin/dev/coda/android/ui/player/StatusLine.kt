@@ -28,7 +28,6 @@ import dev.coda.android.playback.AudioDetailsHub
 import dev.coda.android.playback.AudioDetailsInput
 import dev.coda.android.playback.resolvedSuccessor
 import dev.coda.android.ui.common.PoliteAnnouncement
-import dev.coda.android.ui.library.RatingStar
 import dev.coda.android.ui.theme.AccentState
 import dev.coda.core.library.TrackListPresentation
 
@@ -39,7 +38,7 @@ import dev.coda.core.library.TrackListPresentation
 internal fun Density.statusLineHeight(compact: Boolean): Dp = if (compact) maxOf(48.dp, 52.sp.toDp()) else maxOf(64.dp, 52.sp.toDp() + 8.dp)
 
 /**
- * The line between the song's names and its waveform: the album's stars and the format, or in their place why nothing
+ * The line between the song's names and its waveform: the album's stars and heart and the format, or in their place why nothing
  * plays. One height whatever it holds, so the waveform and the buttons never move (BP-U-70…72). [stars]: false where the
  * songs' heading has them (BP-U-92).
  */
@@ -54,14 +53,14 @@ internal fun StatusLine(controller: MediaController, revision: Int, accent: Acce
                 skip = if (controller.resolvedSuccessor() != null) ({ controller.seekToNextMediaItem() }) else null)
             controller.sessionExtras.getBoolean("waiting") -> ConnectionLine(controller.mediaMetadata.title?.toString().orEmpty(),
                 controller.sessionExtras.getLong("retrySeconds"))
-            else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            else -> Row(verticalAlignment = Alignment.CenterVertically) {
                 val extras = controller.mediaMetadata.extras
                 val inAlbum = stars && remember(controller, revision) {
                     TrackListPresentation.inAlbumGroup(controller.currentMediaItemIndex, controller.mediaItemCount) {
                         controller.getMediaItemAt(it).mediaMetadata.extras?.getString("albumId")?.ifEmpty { null } }
                 }
                 // Their space stays, so the format never moves (BP-U-71).
-                if (stars) Box(Modifier.width(RatingStar * 5)) { if (inAlbum) AlbumRatingControl(extras, accent.text) }
+                if (stars) Box(Modifier.width(AlbumMarksWidth)) { if (inAlbum) AlbumMarks(controller.mediaMetadata, accent.text) }
                 // Nothing playing (the queue's end): what the item itself says.
                 FormatChip(AudioDetailsHub.snapshot() ?: extras?.let(AudioDetailsInput::ofMetadata))
             }
@@ -75,8 +74,8 @@ internal fun FormatChip(playing: AudioDetailsInput?) {
     val spoken = playing?.let(AudioDetailsFormat::playingFormatSpoken) ?: "Unknown"
     Row(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .08f)).heightIn(min = 32.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(playing?.let(AudioDetailsFormat::playingFormat) ?: "Unknown", Modifier.testTag("statusChip").semantics { contentDescription = spoken },
-            fontSize = 11.sp, color = Color.White.copy(alpha = .75f), maxLines = 1)
+        Text(playing?.let(AudioDetailsFormat::playingFormat) ?: "Unknown", Modifier.weight(1f, fill = false).testTag("statusChip").semantics { contentDescription = spoken },
+            fontSize = 11.sp, color = Color.White.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (playing != null && AudioDetailsFormat.streams(playing)) Icon(Icons.Outlined.Cloud, null,
             Modifier.size(14.dp).testTag("streamingCloud"), tint = Color.White.copy(alpha = .75f))
     }

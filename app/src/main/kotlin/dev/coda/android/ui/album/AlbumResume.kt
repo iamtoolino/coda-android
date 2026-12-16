@@ -12,3 +12,12 @@ internal fun albumResumeIndex(songIds: List<String>, resumeSongId: String?, curr
     if (here != null && !here(resumeSongId)) return -1
     return songIds.indexOf(resumeSongId).takeIf { it > 0 } ?: -1
 }
+
+/** The album's one button, in one footprint for every state (BP-U-64). */
+internal enum class AlbumButton { PLAY, CONTINUE, PAUSE }
+
+internal fun albumButton(playing: Boolean, resumeIndex: Int): AlbumButton = when {
+    playing -> AlbumButton.PAUSE
+    resumeIndex >= 0 -> AlbumButton.CONTINUE
+    else -> AlbumButton.PLAY
+}

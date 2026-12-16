@@ -70,11 +70,14 @@ class LibraryIndexTest {
 
     private fun filler(n: Int, make: (Int) -> Album) = (0 until n).map(make)
 
-    @Test fun noSectionsBelowSixtyAlbumsOrForRandom() {
-        val albums = filler(59) { Album("$it", "A$it") }
-        assertTrue(AlbumSectioner.sections(AlbumSectionKind.TITLE, albums, now).isEmpty())
-        assertTrue(AlbumSectioner.sections(AlbumSectionKind.NONE, albums + albums, now).isEmpty())
-        assertEquals(1, AlbumSectioner.sections(AlbumSectionKind.TITLE, albums + Album("x", "Ax"), now).size)
+    /** BP-U-65 */
+    @Test fun aFewAlbumsHaveHeadingsTooButNotInFavouritesOrRandom() {
+        val albums = listOf(Album("1", "Ada", created = "2026-10-20T08:00:00Z", year = 2026, playCount = 3, userRating = 5,
+            played = "2026-10-22T09:00:00Z"), Album("2", "Bo", created = "2024-10-20T08:00:00Z", year = 2024, playCount = 12, userRating = 4,
+            played = "2026-10-21T09:00:00Z"))
+        for (kind in AlbumSectionKind.entries) assertEquals("$kind", if (kind == AlbumSectionKind.NONE) 0 else 2,
+            AlbumSectioner.sections(kind, albums, now).size)
+        assertTrue(AlbumSectioner.sections(AlbumSectionKind.TITLE, emptyList(), now).isEmpty())
     }
 
     @Test fun recentlyAddedSections() {

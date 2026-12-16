@@ -23,6 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -70,13 +73,9 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
     val ownsPlayback = songs.any { "song/${it.id}" == currentId }
     val artistTarget = detail.artistId ?: detail.artists?.firstOrNull()?.id
     val onPhone = dev.coda.android.ui.offline.LocalOnPhone.current
-    // Offline, Resume album is offered only when the track it resumes is on the phone (one rule with the ⋮ sheet).
+    // Offline, Continue is offered only when the track it resumes is on the phone (one rule with the ⋮ sheet).
     val resumeIndex = albumResumeIndex(songs.map { it.id }, resumeSongId, currentId, onPhone?.let { it::has })
-    val button = when {
-        ownsPlayback && playing -> AlbumButton.PAUSE
-        resumeIndex >= 0 -> AlbumButton.CONTINUE
-        else -> AlbumButton.PLAY
-    }
+    val button = albumButton(ownsPlayback && playing, resumeIndex)
     val resumeFraction = remember(songs, resumeSongId) { resumeSongId?.let { resumeProgress(songs, it) }?.fraction ?: 0f }
     val continueLabel = songs.getOrNull(resumeIndex)?.let { "Continue album, song ${resumeIndex + 1}, ${it.title}" }.orEmpty()
     val onButton = { if (ownsPlayback) toggle() else if (button == AlbumButton.CONTINUE) resumePlay(resumeIndex) else play(0) }
@@ -230,9 +229,14 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text(song.title, fontSize = 15.sp, lineHeight = 19.sp, color = if (current) accent.text else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    // The bookmark holds the song, not a place in it, so the row has no time to show.
-                    if (continues) Text("Continue here", fontSize = 12.5.sp, lineHeight = 16.sp, color = accent.text, maxLines = 1)
-                    if (song.artistName != detail.artistName) Text(song.artistName, fontSize = 12.5.sp, lineHeight = 16.sp, color = Text2,
+                    // The bookmark holds the song, not a place in it, so the row has no time to show. One line with the
+                    // artist: the row keeps its height when the mark comes or goes.
+                    val artist = song.artistName.takeIf { it != detail.artistName }
+                    if (continues) Text(buildAnnotatedString {
+                        withStyle(SpanStyle(color = accent.text)) { append("Continue here") }
+                        if (artist != null) append(" · $artist")
+                    }, fontSize = 12.5.sp, lineHeight = 16.sp, color = Text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else if (artist != null) Text(artist, fontSize = 12.5.sp, lineHeight = 16.sp, color = Text2,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 // One stop per row; the row's long-press action ("Song actions") opens the same sheet.
@@ -325,9 +329,6 @@ internal fun albumListIndex(rows: List<AlbumRow>, key: Any): Int? = when (key) {
     else -> rows.indexOfFirst { albumRowKey(it) == key }.takeIf { it >= 0 }?.let { 1 + it }
 }
 
-/** The album's one button, in one footprint for every state (BP-U-64). */
-private enum class AlbumButton { PLAY, CONTINUE, PAUSE }
-
 /**
  * Play (circle), Continue (circle, a smaller play glyph inside a ring filled to [fraction]) or Pause (squircle): [big] the
  * header's 64 dp, else the pinned bar's 40 dp copy. The ring is decorative; [continueLabel] says where Continue starts.
@@ -338,13 +339,13 @@ private fun AlbumPlayButton(button: AlbumButton, fraction: Float, continueLabel:
     val continues = button == AlbumButton.CONTINUE
     FilledIconButton(onClick = act, enabled = enabled, shape = albumButtonShape(button, big),
         colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent.fill, contentColor = accent.onFill),
-        modifier = modifier.then(if (continues && enabled) Modifier.semantics { onClick(label = "Continue") { act(); true } } else Modifier)) {
+        modifier = modifier.then(if (continues && enabled) Modifier.semantics { onClick(label = "Continue", action = null) } else Modifier)) {
         Box(contentAlignment = Alignment.Center) {
             if (continues) {
                 // The ring's centre line sits 6 dp (pinned 5) inside the button's edge; the indicator's size includes its stroke.
                 val stroke = if (big) 3.dp else 2.5.dp
                 CircularProgressIndicator({ fraction }, Modifier.size((if (big) 52.dp else 30.dp) + stroke).clearAndSetSemantics { },
-                    color = accent.onFill, strokeWidth = stroke, trackColor = accent.onFill.copy(alpha = .3f), strokeCap = StrokeCap.Round, gapSize = 0.dp)
+                    color = LocalContentColor.current, strokeWidth = stroke, trackColor = LocalContentColor.current.copy(alpha = .3f), strokeCap = StrokeCap.Round, gapSize = 0.dp)
             }
             Icon(if (button == AlbumButton.PAUSE) Icons.Default.Pause else Icons.Default.PlayArrow,
                 when (button) { AlbumButton.PAUSE -> "Pause album"; AlbumButton.CONTINUE -> continueLabel; AlbumButton.PLAY -> "Play album" },

@@ -3,6 +3,7 @@ package dev.coda.android.ui.library
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,7 +44,7 @@ import dev.coda.android.artwork.CoverArtFetcher
 import dev.coda.android.artwork.CoverImage
 import dev.coda.android.ui.common.*
 import dev.coda.android.ui.theme.AccentState
-import dev.coda.core.library.AlbumSectionThreshold
+import dev.coda.core.library.FastScrollThreshold
 import dev.coda.core.subsonic.Album
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -74,7 +75,7 @@ internal fun albumGridIndex(albums: List<Album>, sections: List<dev.coda.core.li
 
 /**
  * Albums tab (frames B1–B10): enter-always header with count and density toggle, the sorts as chips,
- * per-sort pinned sections on a backdrop band and the fast-scroll thumb (none for Favourites and Random).
+ * per-sort pinned headings on a backdrop band (BP-U-65) and, in a long list, the fast-scroll thumb (none for Favourites and Random).
  */
 @Composable
 internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, fetcher: CoverArtFetcher, accent: AccentState,
@@ -95,16 +96,21 @@ internal fun AlbumsTab(state: CollectionState, sort: AlbumSort, dense: Boolean, 
     val statusPx = with(density) { statusBar.toPx() }
     val dock = dev.coda.android.ui.shell.LocalDockPadding.current
     val fromPhone = dev.coda.android.ui.offline.LocalOnPhone.current != null
-    val scroller = sections.isNotEmpty() && sort != AlbumSort.RANDOM && albums.size >= AlbumSectionThreshold
+    val scroller = sections.isNotEmpty() && albums.size >= FastScrollThreshold
     val headers = remember(sections) { IntArray(sections.size) { sections[it].start + it } }
     val line = { statusPx + header.bottomPx.coerceAtLeast(0f) - with(density) { 4.dp.toPx() } }
     val pinned = remember(headers, statusPx) { derivedStateOf { pinnedSection(headers, grid.visibleItems(), line()) } }
     // Chip change: the grid crossfades in 150 ms from the top.
     val fade = remember { Animatable(1f) }
     var shownSort by remember { mutableStateOf(sort) }
+    var toTop by remember { mutableStateOf(false) }
     LaunchedEffect(sort) {
-        if (shownSort != sort) { shownSort = sort; fade.snapTo(0f); grid.scrollToItem(0); header.show(); fade.animateTo(1f, tween(150)) }
+        if (shownSort != sort) { shownSort = sort; toTop = true; fade.snapTo(0f); grid.scrollToItem(0); header.show(); fade.animateTo(1f, tween(150)) }
     }
+    // The new sort's list can come after the chip: it starts at the top too, not where the old list's first album went.
+    LaunchedEffect(albums) { if (toTop) { toTop = false; grid.requestScrollToItem(0) } }
+    val dragged by grid.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) toTop = false }
     // Density change keeps the anchor item.
     var shownDense by remember { mutableStateOf(dense) }
     LaunchedEffect(dense) {

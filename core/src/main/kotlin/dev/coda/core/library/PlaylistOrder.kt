@@ -49,9 +49,9 @@ object PlaylistOrder {
             .map { it.playlist }
     }
 
-    /** Letter sections of a Name-sorted list, from [AlbumSectionThreshold] playlists up like Albums; none for any other sort. */
+    /** Letter sections of a Name-sorted list, from [FastScrollThreshold] playlists up; none for any other sort. */
     fun sections(sort: PlaylistSort, sorted: List<Playlist>): List<LibrarySection> =
-        if (sort != PlaylistSort.NAME || sorted.size < AlbumSectionThreshold) emptyList()
+        if (sort != PlaylistSort.NAME || sorted.size < FastScrollThreshold) emptyList()
         else runs(sorted.map { sectionLetter(nameKey(it)).toString() })
 
     /**

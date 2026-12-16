@@ -204,7 +204,7 @@ fun rememberFromPhone(phone: Boolean, answers: Int, loading: () -> Boolean = { f
 /** The way back's retry after [step] tries: 5, 10, 20, 40, then every 60 s (the back steps). */
 fun retryDelay(step: Int): Long = Reachability.BACK_STEPS_MS[step.coerceAtMost(Reachability.BACK_STEPS_MS.size - 1)]
 
-/** A tap on a dimmed track: the shell's Night snackbar (outside the shell: nothing). */
+/** A short notice on the page on screen, Now Playing included: the Night snackbar (outside the shell: nothing). */
 val LocalPhoneNotice = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 /**
