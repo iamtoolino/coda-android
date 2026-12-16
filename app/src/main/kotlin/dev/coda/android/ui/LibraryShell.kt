@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import dev.coda.android.ui.common.NoticeAction
+import dev.coda.android.ui.common.replaceNotice
 import dev.coda.android.ui.common.showNotice
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -149,7 +150,7 @@ private fun LibraryContent(session: Session, banner: @Composable () -> Unit, ope
     fun pageSnackbar() = if (playerOpen.value) playerSnackbar else menuSnackbar
     val phoneNotice: (String) -> Unit = remember { { message ->
         val host = pageSnackbar()
-        scopeForNotices.launch { host.currentSnackbarData?.dismiss(); host.showNotice(message) }
+        scopeForNotices.launch { host.replaceNotice(message) }
     } }
     /** The cache's own index (in memory): what plays offline right now. */
     fun hereNow(songId: String) = app.offlineLibrary.value?.cache?.contains(songId) == true

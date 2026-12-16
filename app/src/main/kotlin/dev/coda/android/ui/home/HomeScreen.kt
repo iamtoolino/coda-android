@@ -62,9 +62,8 @@ fun HomeScreen(state: HomeState, fetcher: CoverArtFetcher, retry: () -> Unit, re
         val keepsMine = handoffKeepsMine == identity
         dismissHandoff(identity)
         scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            if (keepsMine) snackbar.showNotice("Kept the queue on this phone")
-            else if (snackbar.showNotice("Hidden", NoticeAction.Undo) == SnackbarResult.ActionPerformed) {
+            if (keepsMine) snackbar.replaceNotice("Kept the queue on this phone")
+            else if (snackbar.replaceNotice("Hidden", NoticeAction.Undo) == SnackbarResult.ActionPerformed) {
                 undoDismissHandoff(identity)
             }
         }

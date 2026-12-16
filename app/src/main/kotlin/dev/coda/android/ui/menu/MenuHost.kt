@@ -1,7 +1,9 @@
 package dev.coda.android.ui.menu
 
 import dev.coda.android.ui.library.AlbumFavourites
-import dev.coda.android.ui.library.NEEDS_SERVER
+import dev.coda.android.ui.library.FavouriteHeart
+import dev.coda.android.ui.library.HeartTouch
+import dev.coda.android.ui.offline.LocalPhoneNotice
 import dev.coda.core.library.songCount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import dev.coda.android.ui.common.NoticeAction
+import dev.coda.android.ui.common.replaceNotice
 import dev.coda.android.ui.common.showNotice
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -148,9 +151,9 @@ fun ItemMenuHost(state: ItemMenuState, actions: MenuActions, fetcher: CoverArtFe
     // while a sheet is open its notice ("Saved for offline · downloads on Wi-Fi") shows in the sheet.
     val sheetSnackbar = remember { SnackbarHostState() }
     AddPromptDialogs(prompt, if (state.target != null) sheetSnackbar else snackbar)
-    // The sheet's host leaves with the sheet, but a notice still showing would wait on and reappear in the next sheet
-    // (Material's timeout runs in the host): it goes with the sheet.
-    LaunchedEffect(state.target == null) { if (state.target == null) sheetSnackbar.currentSnackbarData?.dismiss() }
+    // The sheet's host leaves with the sheet, but notices still showing or queued would wait on and reappear in the next sheet
+    // (Material's timeout runs in the host): they go with the sheet.
+    LaunchedEffect(state.target == null, sheetSnackbar.currentSnackbarData) { if (state.target == null) sheetSnackbar.currentSnackbarData?.dismiss() }
     val sheetOpen = rememberUpdatedState(state.target != null)
     LaunchedEffect(actions.favourites) {
         actions.favourites.refused.collect {
@@ -163,8 +166,7 @@ fun ItemMenuHost(state: ItemMenuState, actions: MenuActions, fetcher: CoverArtFe
     fun close() { state.target = null }
     fun message(text: String, undo: (() -> Unit)? = null) {
         scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            val result = snackbar.showNotice(text, if (undo != null) NoticeAction.Undo else null)
+            val result = snackbar.replaceNotice(text, if (undo != null) NoticeAction.Undo else null)
             if (result == SnackbarResult.ActionPerformed) undo?.invoke()
         }
     }
@@ -246,7 +248,7 @@ private fun <T : Any> rememberLoaded(key: String, load: suspend () -> T?): State
 
 /** The Prefer offline switch from the shared download state and the item's cache status. */
 @Composable
-private fun keepRow(key: String, title: String, songs: List<Song>, context: Context, coverArt: String? = null): SwitchRow? {
+private fun keepRow(key: String, title: String, songs: List<Song>, context: Context, coverArt: String? = null): KeepOfflineRow? {
     val app = LocalContext.current.applicationContext as? CodaApp ?: return null
     val library by app.offlineLibrary.collectAsState()
     val host = library ?: return null
@@ -258,19 +260,10 @@ private fun keepRow(key: String, title: String, songs: List<Song>, context: Cont
     val item = remember(key, songs, title, coverArt) { KeptItem(key, songs.map(KeptTrack::from), title, coverArt = coverArt) }
     val line = if (ids.isEmpty()) null
         else DownloadLines.keepSheet(status, downloads.phase(key), status.availableUntil?.let { DownloadLines.day(it) })
-    return SwitchRow(status.looksKept, line, enabled = ids.isNotEmpty() && !context.prompt.busy,
+    return KeepOfflineRow(status.looksKept, line, enabled = ids.isNotEmpty() && !context.prompt.busy,
         // Off removes the set at once (no dialog, nothing deleted); released tracks start a fresh Heard once.
         toggle = { on -> if (on) context.prompt.start(item) else context.stopKeeping(key) })
 }
-
-/** The Favourite switch (BP-U-52); offline it can't change (BP-U-53). */
-private fun favouriteRow(album: Album, actions: MenuActions): SwitchRow {
-    val offline = actions.favourites.offline()
-    return SwitchRow(actions.favourites.has(album), NEEDS_SERVER.takeIf { offline }, enabled = !offline) { on -> actions.favourites.set(album, on) }
-}
-
-private fun switches(vararg rows: Pair<MenuAction, SwitchRow?>): Map<MenuAction, SwitchRow> =
-    buildMap { rows.forEach { (action, row) -> if (row != null) put(action, row) } }
 
 @Composable
 private fun AlbumSheet(target: MenuTarget.AlbumTarget, context: Context) {
@@ -287,12 +280,24 @@ private fun AlbumSheet(target: MenuTarget.AlbumTarget, context: Context) {
     val rating = dev.coda.android.ui.library.currentRating(album.id, album.userRating)
     val meta = listOfNotNull(album.artistName.ifBlank { null }, album.releaseYear?.toString(),
         (album.songCount ?: songs.size.takeIf { it > 0 })?.let { songCount(it) }).joinToString(" · ")
-    ItemSheet(spec, context.colors, context.close, tag = "albumSheet", switches = switches(
-        MenuAction.FAVOURITE to favouriteRow(album, actions), MenuAction.KEEP_OFFLINE to keepRow("album/${album.id}", album.name, songs, context, album.artworkId)), snackbar = context.sheetSnackbar,
+    // The heart's "Needs the server" (BP-U-53) shows in the sheet, which covers the page's snackbar.
+    val scope = rememberCoroutineScope()
+    val notice: (String) -> Unit = { text -> scope.launch { context.sheetSnackbar.replaceNotice(text) } }
+    ItemSheet(spec, context.colors, context.close, tag = "albumSheet",
+        keepOffline = keepRow("album/${album.id}", album.name, songs, context, album.artworkId), snackbar = context.sheetSnackbar,
         enabled = { it == MenuAction.GO_TO_ARTIST || songs.isNotEmpty() },
         detail = { action -> if (action == MenuAction.RESUME) "Song ${resumeIndex + 1} · ${songs[resumeIndex].title}" else null },
         header = { SheetHeader(album.name, meta) { CoverImage(context.fetcher, album.artworkId, it) } },
-        rating = { RatingRow(rating, context.colors) { actions.rate(album.id, it) } },
+        rating = {
+            CompositionLocalProvider(LocalPhoneNotice provides notice) {
+                RatingRow(rating, context.colors, heart = {
+                    // Until the favourites are known, the album that opened the menu may not tell its own; its page does.
+                    Box(Modifier.size(HeartTouch)) {
+                        if (page != null || actions.favourites.listed()) FavouriteHeart(album, context.colors.text, icon = 24.dp, offTint = MenuText3)
+                    }
+                }) { actions.rate(album.id, it) }
+            }
+        },
         onAction = { action ->
             when (action) {
                 MenuAction.PLAY, MenuAction.PLAY_FROM_START -> actions.play(songs, 0)
@@ -314,7 +319,7 @@ private fun TrackSheet(target: MenuTarget.TrackTarget, context: Context) {
     val artistId = song.artistId ?: song.artists?.firstOrNull()?.id
     val spec = ItemMenus.track(target.context.copy(onAlbumPage = target.context.onAlbumPage || song.albumId == null,
         hasArtist = artistId != null, removable = target.context.removable && target.playlistId != null && target.index != null))
-    ItemSheet(spec, context.colors, context.close, tag = "trackSheet",
+    ItemSheet(spec, context.colors, context.close, tag = "trackSheet", snackbar = context.sheetSnackbar,
         header = { SheetHeader(song.title, listOfNotNull(song.artistName.ifBlank { null }, song.album).joinToString(" · ")) {
             CoverImage(context.fetcher, song.albumArtworkId, it) } },
         onAction = { action ->
@@ -340,8 +345,8 @@ private fun PlaylistSheet(target: MenuTarget.PlaylistTarget, context: Context) {
     val canShuffle = page == null || TrackListPresentation.canShufflePlaylist(TrackListPresentation.playlistGroups(songs))
     val spec = ItemMenus.playlist(PlaylistMenuContext(editable(playlist, actions.username), shuffle = canShuffle))
     val count = playlist.songCount ?: songs.size.takeIf { it > 0 }
-    ItemSheet(spec, context.colors, context.close, tag = "playlistSheet", switches = switches(
-        MenuAction.KEEP_OFFLINE to keepRow("playlist/${playlist.id}", playlist.name, songs, context, playlist.coverArt)), snackbar = context.sheetSnackbar,
+    ItemSheet(spec, context.colors, context.close, tag = "playlistSheet",
+        keepOffline = keepRow("playlist/${playlist.id}", playlist.name, songs, context, playlist.coverArt), snackbar = context.sheetSnackbar,
         enabled = { it == MenuAction.RENAME || it == MenuAction.DELETE || songs.isNotEmpty() },
         header = { SheetHeader(playlist.name, count?.let { songCount(it) }) { CoverImage(context.fetcher, playlist.coverArt, it) } },
         onAction = { action ->
@@ -370,7 +375,7 @@ private fun ArtistSheet(target: MenuTarget.ArtistTarget, context: Context) {
     val count = page?.albums?.size ?: artist.albumCount
     val photo = page?.artist?.coverArt ?: artist.coverArt
     val sheetColors = target.colors?.invoke() ?: context.colors
-    ItemSheet(spec, sheetColors, context.close, tag = "artistSheet",
+    ItemSheet(spec, sheetColors, context.close, tag = "artistSheet", snackbar = context.sheetSnackbar,
         enabled = { ItemMenus.artistEnabled(it, albums.size, bestOf.isNotEmpty()) },
         header = { SheetHeader(artist.name, listOfNotNull("Artist", count?.let { "$it album" + if (it == 1) "" else "s" }).joinToString(" · ")) { modifier ->
             Box(modifier.clip(CircleShape).background(sheetColors.fill.copy(alpha = .35f)), contentAlignment = Alignment.Center) {

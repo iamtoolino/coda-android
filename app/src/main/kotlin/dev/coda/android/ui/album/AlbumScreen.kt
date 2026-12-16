@@ -99,7 +99,7 @@ fun AlbumScreen(album: Album, state: AlbumState, fetcher: CoverArtFetcher, accen
     val ratingState = dev.coda.android.ui.library.LocalLibraryActions.current?.ratings?.collectAsState()?.value
     val ratingFailed = ratingState?.failed == true && ratingState.failedId == detail.id
     LaunchedEffect(ratingFailed, ratingState) {
-        if (ratingFailed) { snackbar.currentSnackbarData?.dismiss(); snackbar.showNotice("Couldn't save rating. Try again.") }
+        if (ratingFailed) snackbar.replaceNotice("Couldn't save rating. Try again.")
     }
     var playTop by remember(detail.id) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     var titleTop by remember(detail.id) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }

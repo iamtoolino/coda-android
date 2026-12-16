@@ -91,8 +91,8 @@
 |---|---|
 | BP-U-50 | A favourite is an album with a heart on the server (a "star" in the Subsonic API). Coda shows it as a heart. Favourites and ratings don't affect each other. |
 | BP-U-51 | Favourites are listed by the time they were marked, newest first. |
-| BP-U-52 | The album menu has a Favourite switch, and a heart follows the album's stars in Now Playing and on the album page. Both change at once and go back with a message if the server refuses. |
-| BP-U-53 | Offline, favourites on the phone are listed. The switch and the heart are dimmed and say that they need the server. |
+| BP-U-52 | A heart follows the album's stars in Now Playing, on the album page and in the album menu, which is the same wherever it opens. It changes at once and goes back with a message if the server refuses. |
+| BP-U-53 | Offline, favourites on the phone are listed. The heart is dimmed and says that it needs the server. |
 
 ## Android Auto
 

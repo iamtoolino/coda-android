@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
-/** What the album menu's switch and the heart read live and change (BP-U-52). [refused]: a change that went back. */
+/** What the heart reads live and changes (BP-U-52). [refused]: a change that went back. */
 class AlbumFavourites(
     val has: (Album) -> Boolean = { it.starred != null },
     val set: (Album, Boolean) -> Unit = { _, _ -> },
@@ -40,15 +40,17 @@ class AlbumFavourites(
 
 internal val LocalAlbumFavourites = staticCompositionLocalOf<AlbumFavourites?> { null }
 
-/** The menu switch's line and the heart's answer to a tap while offline (BP-U-53). */
-internal const val NEEDS_SERVER = "Needs the server"
+/** The heart's answer to a tap while offline (BP-U-53). */
+private const val NEEDS_SERVER = "Needs the server"
 
 /** The heart's touch area; its icon stands in the middle, so the stars before it need no gap of their own. */
 internal val HeartTouch = 48.dp
 
 /** The heart that follows an album's stars (BP-U-52). [iconAt] moves the icon from the middle of its touch area. */
 @Composable
-internal fun FavouriteHeart(album: Album, tint: Color, modifier: Modifier = Modifier, icon: Dp = 20.dp, iconAt: DpOffset = DpOffset.Zero) {
+internal fun FavouriteHeart(album: Album, tint: Color, modifier: Modifier = Modifier, icon: Dp = 20.dp, iconAt: DpOffset = DpOffset.Zero,
+    /** The empty heart, as the empty stars before it. */
+    offTint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     val favourites = LocalAlbumFavourites.current ?: return
     val notice = LocalPhoneNotice.current
     val scope = rememberCoroutineScope()
@@ -60,8 +62,9 @@ internal fun FavouriteHeart(album: Album, tint: Color, modifier: Modifier = Modi
         if (offline) notice(NEEDS_SERVER)
         else { favourites.set(album, value); scope.launch { pulse.animateTo(1.2f, tween(75)); pulse.animateTo(1f, tween(75)) } }
     }, modifier.size(HeartTouch).alpha(if (offline) .42f else 1f).testTag("favouriteHeart")
-        .semantics { contentDescription = "Favourite album"; role = Role.Switch; if (offline) disabled() },
-        colors = IconButtonDefaults.iconToggleButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant, checkedContentColor = tint)) {
+        .semantics { contentDescription = "Favourite album"; role = Role.Switch
+            if (offline) { disabled(); stateDescription = (if (on) "On" else "Off") + ", needs the server" } },
+        colors = IconButtonDefaults.iconToggleButtonColors(contentColor = offTint, checkedContentColor = tint)) {
         Icon(if (on) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder, null,
             Modifier.offset(iconAt.x, iconAt.y).size(icon).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value })
     }

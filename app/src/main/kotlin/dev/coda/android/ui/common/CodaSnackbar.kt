@@ -46,6 +46,12 @@ object NoticeDuration {
 suspend fun SnackbarHostState.showNotice(message: String, action: NoticeAction? = null, indefinite: Boolean = false): SnackbarResult =
     showSnackbar(message, action?.label, duration = if (indefinite) SnackbarDuration.Indefinite else NoticeDuration.of(message, action))
 
+/** [showNotice] at once, in place of the notice on screen. */
+suspend fun SnackbarHostState.replaceNotice(message: String, action: NoticeAction? = null): SnackbarResult {
+    currentSnackbarData?.dismiss()
+    return showNotice(message, action)
+}
+
 private val NightContainer = Color(0xFF22252A)
 private val NightText = Color(0xFFF1F1EE)
 private val NightBorder = Color.White.copy(alpha = .08f)

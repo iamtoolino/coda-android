@@ -9,7 +9,7 @@ class ItemMenusTest {
         val spec = ItemMenus.album()
         assertTrue(spec.rating)
         assertEquals(listOf(MenuAction.PLAY, MenuAction.PLAY_NEXT, MenuAction.ADD_TO_QUEUE), spec.buttons)
-        assertEquals(listOf(listOf(MenuAction.FAVOURITE, MenuAction.ADD_TO_PLAYLIST, MenuAction.KEEP_OFFLINE), listOf(MenuAction.GO_TO_ARTIST)), spec.groups)
+        assertEquals(listOf(listOf(MenuAction.ADD_TO_PLAYLIST, MenuAction.KEEP_OFFLINE), listOf(MenuAction.GO_TO_ARTIST)), spec.groups)
         assertFalse(MenuAction.SHUFFLE in spec.all)
         assertEquals(1, spec.all.count { it == MenuAction.KEEP_OFFLINE })
     }
@@ -26,11 +26,11 @@ class ItemMenusTest {
         assertEquals(listOf(listOf(MenuAction.PLAY_NEXT, MenuAction.KEEP_OFFLINE), listOf(MenuAction.RENAME, MenuAction.DELETE)), ItemMenus.playlist().groups)
     }
 
-    /** BP-U-52: every album menu has the Favourite switch, and no other menu does (REQ-LIB-7). */
-    @Test fun favouriteIsInEveryAlbumMenuOnly() {
+    /** BP-U-52: every album menu has the rating row, which the heart is part of, and no other menu does (REQ-LIB-7). */
+    @Test fun theRatingRowIsInEveryAlbumMenuOnly() {
         for (spec in listOf(ItemMenus.album(), ItemMenus.album(AlbumMenuContext(onArtistPage = true, compilation = true), resumable = true)))
-            assertEquals(spec.toString(), 1, spec.all.count { it == MenuAction.FAVOURITE })
-        for (spec in listOf(ItemMenus.track(), ItemMenus.playlist(), ItemMenus.artist())) assertFalse(spec.toString(), MenuAction.FAVOURITE in spec.all)
+            assertTrue(spec.toString(), spec.rating)
+        for (spec in listOf(ItemMenus.track(), ItemMenus.playlist(), ItemMenus.artist())) assertFalse(spec.toString(), spec.rating)
     }
 
     @Test fun contextOnlyHidesAnEntryOrAddsOneAtTheEnd() {
@@ -53,14 +53,14 @@ class ItemMenusTest {
         assertEquals("Resume album", MenuAction.RESUME.label)
         assertEquals("Add remaining to queue", MenuAction.APPEND_REMAINING.label)
         // The same on an artist page or for a compilation: only Go to artist goes.
-        assertEquals(listOf(listOf(MenuAction.RESUME, MenuAction.APPEND_REMAINING), listOf(MenuAction.FAVOURITE, MenuAction.ADD_TO_PLAYLIST, MenuAction.KEEP_OFFLINE)),
+        assertEquals(listOf(listOf(MenuAction.RESUME, MenuAction.APPEND_REMAINING), listOf(MenuAction.ADD_TO_PLAYLIST, MenuAction.KEEP_OFFLINE)),
             ItemMenus.album(AlbumMenuContext(onArtistPage = true), resumable = true).groups)
     }
 
     /** Not resumable: the sheet is exactly today's (no Resume anywhere, no trailing slot). */
     @Test fun albumThatCannotBeResumedIsUnchanged() {
         val spec = ItemMenus.album(resumable = false)
-        assertEquals(listOf(listOf(MenuAction.FAVOURITE, MenuAction.ADD_TO_PLAYLIST, MenuAction.KEEP_OFFLINE), listOf(MenuAction.GO_TO_ARTIST)), spec.groups)
+        assertEquals(listOf(listOf(MenuAction.ADD_TO_PLAYLIST, MenuAction.KEEP_OFFLINE), listOf(MenuAction.GO_TO_ARTIST)), spec.groups)
         assertFalse(MenuAction.RESUME in spec.all)
         assertFalse(MenuAction.APPEND_REMAINING in spec.all)
     }

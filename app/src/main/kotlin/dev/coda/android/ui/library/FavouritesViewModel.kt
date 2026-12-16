@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** [albums]: every favourite, newest first (BP-U-51), null until the server or the phone has told; [edits]: the switch's own changes. */
+/** [albums]: every favourite, newest first (BP-U-51), null until the server or the phone has told; [edits]: the heart's own changes. */
 data class FavouritesState(val albums: List<Album>? = null, val edits: Map<String, Boolean> = emptyMap(),
     val loading: Boolean = false, val failed: Boolean = false, val answers: Int = 0) {
     val listed: Boolean get() = albums != null
@@ -58,7 +58,7 @@ class FavouritesViewModel internal constructor(
     val state: StateFlow<FavouritesState> = combine(loaded, edits.state) { list, edit ->
         FavouritesState(list.albums?.let { apply(it, edit.overrides) }, edit.overrides, list.loading, list.failed, list.answers)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, FavouritesState())
-    /** A change the server refused; the switch has already gone back (BP-U-52). */
+    /** A change the server refused; the heart has already gone back (BP-U-52). */
     val refused: Flow<String> = edits.refused
     private val saving = Mutex()
     private var job: Job? = null
