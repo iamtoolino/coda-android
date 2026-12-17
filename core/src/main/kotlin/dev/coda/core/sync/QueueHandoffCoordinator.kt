@@ -94,6 +94,9 @@ class QueueHandoffCoordinator(
     private var lastServerChanged: String? = null
     // A save was held back by an outage (offline or backoff): before it goes out, check that nobody else saved meanwhile.
     private var verifyBeforeSave = false
+    // The restored local copy knew no server baseline (written in CONFLICT, or no lookup ever succeeded): any queue of another
+    // client counts as newer at that check (BP-P-24).
+    private var unknownBaseline = false
     // An Auto start request (empty voice query, resumption) puts a queue into the player. The coordinator numbers the queues
     // it observes: every install, replacement, clear, edit, restore or handoff-card apply is a new "generation" (one place:
     // [observeQueue]; a change of the entry ids, so a replacement by the very same songs counts too). The request tags the entries
@@ -358,6 +361,7 @@ class QueueHandoffCoordinator(
         val local = try { loadLocal() } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return
         if (!due() || local.toOwnQueue() == null) return   // something else filled the player meanwhile, or nothing to restore
         verifyBeforeSave = true
+        unknownBaseline = local.serverChanged == null
         restoreLocal(local)
     }
 
@@ -396,7 +400,9 @@ class QueueHandoffCoordinator(
                         // were away, do not save over it: keep playing, give up ownership and show the normal handoff offer.
                         val server = try { load() } catch (e: CancellationException) { throw e } catch (_: Exception) { serverGate.failed(); continue }
                         verifyBeforeSave = false
-                        val newer = serverQueueChangedSince(server, clientName, lastServerChanged)
+                        val newer = serverQueueChangedSince(server, clientName, lastServerChanged) || unknownBaseline &&
+                            server != null && server.entry.isNotEmpty() && !server.changedBy.equals(clientName, ignoreCase = true)
+                        unknownBaseline = false
                         lastServerChanged = server?.changed.orEmpty()
                         if (newer) {
                             pending = null; pauseSavePending = false; ownership = Ownership.CONFLICT; mutableOffer.value = server

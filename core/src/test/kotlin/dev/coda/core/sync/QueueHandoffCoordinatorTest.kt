@@ -673,6 +673,38 @@ class QueueHandoffCoordinatorTest {
     }
 
     /**
+     * BP-P-24: a local copy without a server baseline (written in CONFLICT, or no lookup ever succeeded) restored without the
+     * server: any queue of another client on the server wins at the first save, which shows the offer instead; the phone's own
+     * queue on the server is saved over as usual.
+     */
+    @Test fun aRestoredCopyWithoutABaselineNeverSavesOverAnotherDevicesQueue() = runTest {
+        for ((offline, foreign) in listOf(true to true, false to true, true to false)) {
+            val net = kotlinx.coroutines.flow.MutableStateFlow(!offline)
+            val gate = dev.coda.core.connectivity.ServerGate(net, { testScheduler.currentTime })
+            val server = if (foreign) remote().copy(changed = "v2") else remote(phone).copy(changed = "v2")
+            var loads = 0
+            val player = PlaybackController(FakeAudioEngine())
+            val saves = mutableListOf<QueueHandoffSnapshot>()
+            val coordinator = QueueHandoffCoordinator(player, backgroundScope, phone,
+                { if (loads++ == 0 && !offline) throw java.io.IOException() else server }, { saves += it }, serverGate = gate,
+                loadLocal = { copy("c", "a", index = 1, serverChanged = null) })
+            advanceTimeBy(251); runCurrent()
+            assertEquals(listOf("c", "a"), player.queue.map { it.songId })
+            if (offline) net.value = true
+            advanceTimeBy(60_000); runCurrent()
+            if (foreign) {
+                assertTrue("no save over the Mac's queue", saves.isEmpty())
+                assertEquals("the normal handoff offer", "Coda on Mac", coordinator.offer.value?.changedBy)
+                assertEquals("keeps its own queue", listOf("c", "a"), player.queue.map { it.songId })
+            } else {
+                assertEquals(listOf(QueueHandoffSnapshot(listOf("c", "a"), 1, 777)), saves)
+                assertNull(coordinator.offer.value)
+            }
+            coordinator.close()
+        }
+    }
+
+    /**
      * A network switch refreshes the handoff queue only with the UI on screen or before the first lookup
      * succeeded; in the background after it nothing is sent (the next return to the front refreshes anyway).
      */
