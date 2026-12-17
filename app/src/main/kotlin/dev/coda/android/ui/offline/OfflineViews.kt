@@ -372,7 +372,7 @@ val OfflineLineHeight: Dp = 28.dp
 private const val StackAbove = 1.3f
 
 /**
- * The room the line takes above the dock in a large window, where its texts don't wrap, with its 2 dp air: a fixed cover
+ * The room the line takes above the dock in a landscape window, where its texts don't wrap, with its 2 dp air: a fixed cover
  * keeps it free whether or not the line shows, so the cover never changes size when the line comes and goes.
  */
 @Composable

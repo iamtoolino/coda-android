@@ -87,8 +87,8 @@ internal data class WideDetail(
 /**
  * The [WideDetail] of a [shape] window [width] wide, with the status bar down to [statusTop], the safe area's bottom edge at
  * [safeBottom] and its content between [sides]; null in phone portrait. Beside the list the cover is as tall as fits, so
- * neither a system bar nor the dock ([rail] false on a phone) cuts it off, nor in large landscape the offline line above the
- * dock ([line], its reserve), and it never takes more than half of the room.
+ * neither a system bar, the dock ([rail] false on a phone) nor in landscape the offline line above it ([line], its reserve)
+ * cuts it off, and it never takes more than half of the room.
  */
 internal fun wideDetail(shape: WindowShape, width: Dp, statusTop: Dp, safeBottom: Dp, sides: PageSides, rail: Boolean, line: Dp): WideDetail? {
     val (largest, gap) = when (shape) {
@@ -100,7 +100,8 @@ internal fun wideDetail(shape: WindowShape, width: Dp, statusTop: Dp, safeBottom
     val top = statusTop + WideTopRow + if (shape.isTablet) 16.dp else 0.dp
     val fitsHeight = when (shape) {
         WindowShape.TabletPortrait -> largest
-        WindowShape.PhoneLandscape -> safeBottom - top - 16.dp - if (rail) 0.dp else FoldedDock
+        // Beside the rail the line stands just above the navigation bar, 4 dp under the cover; over the folded dock it follows the dock.
+        WindowShape.PhoneLandscape -> safeBottom - top - if (rail) maxOf(16.dp, line + 4.dp) else 16.dp + FoldedDock + line
         // The dock folds only while the list scrolls, so the cover stays clear of it open, and of the offline line above it.
         else -> safeBottom - top - 16.dp - OpenDock - line
     }

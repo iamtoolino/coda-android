@@ -19,19 +19,19 @@ class WideDetailTest {
 
     @Test fun phoneLandscapeHasTheCoverBesideTheList() = wide(915.dp, 412.dp, rail = true)!!.run {
         assertTrue(beside)
-        assertEquals(300.dp, art)
+        assertEquals(282.dp, art)
         assertEquals(72.dp, top)
         assertEquals(88.dp, start)
-        assertEquals(400.dp, columnStart) // the text at 420, less the lists' own 20
+        assertEquals(382.dp, columnStart) // the text at 402, less the lists' own 20
         assertEquals(0.dp, listStart)
         assertEquals(4.dp, listEnd)
         assertEquals("the pinned bar ends 8 before the menu", 68.dp, barEnd)
     }
 
     @Test fun theCoverShrinksRatherThanBeingCutOff() {
-        assertEquals("a 52 dp status bar", 272.dp, wide(915.dp, 412.dp, status = 52.dp, rail = true)!!.art)
-        assertEquals("a button bar below", 276.dp, wide(915.dp, 412.dp, bottom = 48.dp, rail = true)!!.art)
-        assertEquals(248.dp, wide(800.dp, 360.dp, rail = true)!!.art)
+        assertEquals("a 52 dp status bar", 254.dp, wide(915.dp, 412.dp, status = 52.dp, rail = true)!!.art)
+        assertEquals("a button bar below", 258.dp, wide(915.dp, 412.dp, bottom = 48.dp, rail = true)!!.art)
+        assertEquals(230.dp, wide(800.dp, 360.dp, rail = true)!!.art)
         assertEquals("a window split over the height", 216.dp, wide(1000.dp, 490.dp)!!.art)
     }
 
@@ -45,11 +45,19 @@ class WideDetailTest {
     @Test fun aTallerOfflineLineShrinksTheCover() =
         assertEquals(66.dp, wide(1000.dp, 490.dp)!!.art - wide(1000.dp, 490.dp, line = 96.dp)!!.art)
 
-    /** Without room for the rail the folded dock stands under the cover. */
+    /** Without room for the rail the folded dock, and the offline line above it, stand under the cover. */
     @Test fun theDockDoesNotCoverThePicture() = wide(800.dp, 360.dp, status = 52.dp)!!.run {
-        assertEquals(156.dp, art)
-        assertTrue(top + art + 16.dp <= 336.dp - 64.dp)
+        assertEquals(126.dp, art)
+        assertTrue(top + art + 16.dp <= 336.dp - 64.dp - (OfflineLineHeight + 2.dp))
         assertEquals(24.dp, start)
+    }
+
+    /** Beside the rail the offline line (2 dp above the navigation bar) stays 4 dp under the cover, also at large font sizes. */
+    @Test fun theOfflineLineDoesNotCoverThePictureInPhoneLandscape() {
+        for (line in listOf(OfflineLineHeight + 2.dp, 60.dp)) wide(915.dp, 412.dp, rail = true, line = line)!!.run {
+            assertEquals(WindowShape.PhoneLandscape, shape)
+            assertEquals(388.dp - line - 4.dp, top + art)
+        }
     }
 
     @Test fun largeLandscape() {
