@@ -26,7 +26,7 @@
 
 | ID | Rule |
 |---|---|
-| BP-P-20 | A queue this phone saved is restored silently, but only into an empty queue. |
+| BP-P-20 | A queue this phone saved is restored silently, also when the server can't be reached, but only into an empty queue. |
 | BP-P-21 | A queue from another device is offered on Home as "Continue from …". It is never applied without a tap, or an explicit voice request under BP-P-30. |
 | BP-P-22 | Coda saves the queue on pause, stop, skip, track change, queue edit and exit, and every 15 seconds while playing with the screen on. |
 | BP-P-23 | Each save also writes a copy on the phone. With the screen off, the position is copied there every 60 seconds without a request. |

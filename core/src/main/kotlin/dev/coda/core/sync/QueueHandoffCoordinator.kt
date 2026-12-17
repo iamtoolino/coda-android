@@ -241,7 +241,10 @@ class QueueHandoffCoordinator(
     /** The request itself is the tracked job (Swift refreshTask/refreshID): cancelling it cancels the load. */
     private fun startRefresh(): Job? {
         if (player.isPlaying || pauseSavePending || waitingForStart()) return null
-        if (serverGate?.allows(dev.coda.core.connectivity.ServerGate.Kind.QUEUE_LOAD) == false) return null
+        if (serverGate?.allows(dev.coda.core.connectivity.ServerGate.Kind.QUEUE_LOAD) == false) {
+            if (ownership == Ownership.AWAITING_INITIAL) scope.launch { restoreLocalWithoutServer() }
+            return null
+        }
         val allowsRestore = ownership == Ownership.AWAITING_INITIAL
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val request = coroutineContext[Job]
@@ -254,6 +257,7 @@ class QueueHandoffCoordinator(
             ensureActive()
             if (refresh !== request) return@launch
             refresh = null
+            if (failed && allowsRestore) restoreLocalWithoutServer()
             if (!failed) lastServerChanged = queue?.changed.orEmpty()
             // A failed lookup keeps awaiting the initial one: the next successful refresh may still restore (own or local-newer).
             if (!failed && allowsRestore && ownership == Ownership.AWAITING_INITIAL) ownership = Ownership.NONE
@@ -341,6 +345,20 @@ class QueueHandoffCoordinator(
         finally { observed = player.state.value; restoringRemote = false }
         takeOwnership()
         scheduleSave(0, pauseBoundary = true)
+    }
+
+    /**
+     * The first lookup after a (re)start can't run (offline, backoff) or failed: the phone's own copy goes into the empty player,
+     * paused, as it would with the server (REQ-PLAY-5, BP-P-20). Its first server save re-reads the server's queue first, so a
+     * queue another device saved meanwhile is offered, not overwritten (BP-P-24).
+     */
+    private suspend fun restoreLocalWithoutServer() {
+        fun due() = ownership == Ownership.AWAITING_INITIAL && player.queue.isEmpty() && !player.isPlaying && !pauseSavePending && !waitingForStart()
+        if (!due()) return
+        val local = try { loadLocal() } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return
+        if (!due() || local.toOwnQueue() == null) return   // something else filled the player meanwhile, or nothing to restore
+        verifyBeforeSave = true
+        restoreLocal(local)
     }
 
     private fun takeOwnership() {

@@ -619,8 +619,8 @@ class QueueHandoffCoordinatorTest {
         coordinator.close()
     }
 
-    /** The same after a failed first lookup when the phone's local copy is newer than the server's own queue. */
-    @Test fun failedFirstLookupThenSuccessfulRetryRestoresANewerLocalCopy() = runTest {
+    /** With a local copy a failed first lookup restores it at once (REQ-PLAY-5); a later successful lookup keeps it. */
+    @Test fun failedFirstLookupRestoresTheLocalCopyAndARetryKeepsIt() = runTest {
         val player = PlaybackController(FakeAudioEngine())
         val saves = mutableListOf<QueueHandoffSnapshot>()
         var fail = true
@@ -628,7 +628,7 @@ class QueueHandoffCoordinatorTest {
             { if (fail) throw java.io.IOException() else remote(phone) }, { saves += it },
             loadLocal = { copy("c", "a", index = 1, serverChanged = "v1") })
         advanceTimeBy(251); runCurrent()
-        assertTrue(player.queue.isEmpty())
+        assertEquals(listOf("c", "a"), player.queue.map { it.songId })
         fail = false
         coordinator.refreshRemoteQueue(); runCurrent()
         assertEquals(listOf("c", "a"), player.queue.map { it.songId })
@@ -636,6 +636,40 @@ class QueueHandoffCoordinatorTest {
         runCurrent()
         assertEquals(listOf(QueueHandoffSnapshot(listOf("c", "a"), 1, 777)), saves)
         coordinator.close()
+    }
+
+    /**
+     * REQ-PLAY-5, BP-P-20, BP-P-24: after a restart without the server (offline, or the first lookup fails) the phone's own copy
+     * is restored paused, and its save goes out only once the server's queue was re-read: a queue another device saved
+     * meanwhile is offered, never overwritten.
+     */
+    @Test fun aRestartWithoutTheServerRestoresTheLocalCopyAndVerifiesBeforeSaving() = runTest {
+        for ((offline, macSavedMeanwhile) in listOf(true to false, true to true, false to false, false to true)) {
+            val net = kotlinx.coroutines.flow.MutableStateFlow(!offline)
+            val gate = dev.coda.core.connectivity.ServerGate(net, { testScheduler.currentTime })
+            // The Mac saved after the phone's last save ("v1"), before this restart.
+            val server = if (macSavedMeanwhile) remote().copy(changed = "v2") else remote(phone).copy(changed = "v1")
+            var loads = 0
+            val player = PlaybackController(FakeAudioEngine())
+            val saves = mutableListOf<QueueHandoffSnapshot>()
+            val coordinator = QueueHandoffCoordinator(player, backgroundScope, phone,
+                { if (loads++ == 0 && !offline) throw java.io.IOException() else server }, { saves += it }, serverGate = gate,
+                loadLocal = { copy("c", "a", index = 1, serverChanged = "v1") })
+            advanceTimeBy(251); runCurrent()
+            assertEquals(listOf("c", "a"), player.queue.map { it.songId })
+            assertEquals(1, player.currentIndex); assertEquals(777L, player.positionMs); assertFalse(player.isPlaying)
+            if (offline) { assertEquals("offline: no request", 0, loads); net.value = true }
+            advanceTimeBy(60_000); runCurrent()
+            if (macSavedMeanwhile) {
+                assertTrue("no save over the Mac's newer queue", saves.isEmpty())
+                assertEquals("the normal handoff offer", "Coda on Mac", coordinator.offer.value?.changedBy)
+                assertEquals("keeps its own queue", listOf("c", "a"), player.queue.map { it.songId })
+            } else {
+                assertEquals(listOf(QueueHandoffSnapshot(listOf("c", "a"), 1, 777)), saves)
+                assertNull(coordinator.offer.value)
+            }
+            coordinator.close()
+        }
     }
 
     /**
