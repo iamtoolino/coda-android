@@ -261,7 +261,8 @@ class QueueHandoffCoordinator(
             if (refresh !== request) return@launch
             refresh = null
             if (failed && allowsRestore) restoreLocalWithoutServer()
-            if (!failed) lastServerChanged = queue?.changed.orEmpty()
+            // A successful lookup is a baseline: a restored copy's missing one no longer counts (BP-P-24).
+            if (!failed) { lastServerChanged = queue?.changed.orEmpty(); unknownBaseline = false }
             // A failed lookup keeps awaiting the initial one: the next successful refresh may still restore (own or local-newer).
             if (!failed && allowsRestore && ownership == Ownership.AWAITING_INITIAL) ownership = Ownership.NONE
             if (!failed && !player.isPlaying && !pauseSavePending && player.queue.isEmpty() && local?.isNewerThan(queue, clientName) == true) {
